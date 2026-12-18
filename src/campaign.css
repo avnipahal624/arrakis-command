@@ -1,0 +1,1150 @@
+.shell {
+  background: #100d18;
+  min-height: 100dvh;
+  overflow: hidden;
+}
+.titleScene,
+.planetPage,
+.bay,
+.subPage {
+  position: relative;
+  height: 100dvh;
+  min-height: 630px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.titleScene,
+.subPage {
+  background: #100d18 url(/assets/terrain/dunes.jpg) center/100% 100%;
+}
+.titleScene:before,
+.planetPage:before,
+.bay:before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+  z-index: 10;
+  border: 1px solid #cf9a58a3;
+  outline: 1px solid #b47b3796;
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 6px #170c1240,
+    inset 0 0 24px #1309178a;
+}
+.gild:after,
+.gild:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  width: 32px;
+  height: 32px;
+  background: #1f1114;
+  border: 4px double #dca557;
+  transform: translateX(-50%) rotate(45deg);
+  outline: 1px solid #dca557;
+  outline-offset: 5px;
+}
+.gild:after {
+  width: 7px;
+  height: 7px;
+  top: -1px;
+  background: #fdc674;
+}
+.titleColumn {
+  position: absolute;
+  width: 40vw;
+  top: 4vh;
+  left: 1.9vw;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.titleColumn .emblem {
+  height: 16vh;
+  max-width: 32vw;
+}
+.titleColumn .brand {
+  font-size: min(6.45vw, 11vh);
+  letter-spacing: 0.125em;
+}
+.titleColumn .brand span {
+  font: 700 0.315em var(--title);
+  margin-top: 0;
+  letter-spacing: 0.6em;
+}
+.menu {
+  margin-top: 6vh;
+  width: 85%;
+  display: grid;
+  gap: 1.15vh;
+  align-self: start;
+  margin-left: 5%;
+}
+.menu button {
+  position: relative;
+  isolation: isolate;
+  justify-content: start;
+  font: 600 clamp(20px, min(2vw, 3.6vh), 40px) var(--label);
+  background: none;
+  border: none;
+  letter-spacing: 0.185em;
+  padding: 0.23em 1.65em 0.25em;
+  text-shadow:
+    0 2px 8px black,
+    0 1px 3px black;
+  clip-path: polygon(0 50%, 6% 0, 94% 0, 100% 50%, 94% 100%, 6% 100%);
+}
+.menu button:hover,
+.menu button:focus-visible,
+.menu:not(:hover):not(:focus-within) button:first-child {
+  color: #fff5d9;
+  background: linear-gradient(120deg, #a95416, #ffdf8e, #8f3703 64%, #ffd474);
+  filter: drop-shadow(0 0 12px #ff801d);
+}
+.menu button:after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1px 2px;
+  clip-path: inherit;
+}
+.menu button:focus-visible:after,
+.menu button:hover:after,
+.menu:not(:hover):not(:focus-within) button:first-child:after {
+  background: linear-gradient(90deg, #160e0c, #7f3309cc, #1a100d), #1b1010;
+  box-shadow:
+    inset 0 0 10px #ff7b14,
+    inset 0 0 0 4px #361700,
+    inset 0 0 0 5px #d88630;
+}
+.manifest,
+.demoProfile,
+.back,
+.garageNav,
+.missionList,
+.atlasSwitch {
+  position: absolute;
+  bottom: 4vh;
+  z-index: 5;
+}
+.manifest {
+  left: 4vw;
+  font: 600 clamp(17px, 1.38vw, 28px) var(--label);
+  color: #ffe5b2;
+  text-shadow: 0 1px 6px #000;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.manifest small {
+  display: block;
+  font-size: 0.76em;
+  margin-top: 4px;
+  color: #ebca96;
+}
+.demoProfile,
+.atlasSwitch {
+  right: 3vw;
+  background: #130d15bb;
+  border-color: #bf874888;
+  font-size: 16px;
+  letter-spacing: 0.13em;
+}
+.wind,
+.motefield,
+.headlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wind {
+  background:
+    radial-gradient(ellipse 38% 15% at 60% 29%, #ffac5138, transparent),
+    radial-gradient(ellipse 28% 6% at 71% 79%, #ff8f352e, transparent);
+  animation: gust 11s infinite alternate ease-in-out;
+}
+.headlight {
+  background: radial-gradient(
+    ellipse 9% 1.6% at 87% 52%,
+    #ff972a99,
+    transparent
+  );
+  animation: glow 3s infinite alternate;
+}
+.motefield i {
+  position: absolute;
+  width: 3px;
+  height: 2px;
+  background: #ffca6e;
+  box-shadow: 0 0 6px #ff6a00;
+  animation: grain 8s infinite linear;
+}
+@keyframes grain {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-24vw, 12vh);
+  }
+}
+@keyframes gust {
+  from {
+    transform: translateX(-8%);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateX(7%);
+  }
+}
+@keyframes glow {
+  from {
+    opacity: 0.28;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.trial,
+.saveWarning {
+  position: fixed;
+  z-index: 11;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #412511;
+  color: var(--gold);
+  font: 600 13px var(--label);
+  padding: 1px 15px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.saveWarning {
+  top: 0;
+  bottom: auto;
+  background: #74261b;
+  color: white;
+  text-align: center;
+  font-size: 15px;
+}
+.planetPage,
+.bay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 29vw, 560px);
+  padding: 2.7vh 1.55vw 2.7vh 0;
+  background: radial-gradient(
+    ellipse at 39% 48%,
+    #57311f,
+    #131324 55%,
+    #070712 90%
+  );
+}
+.planetPage:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(1px 1px at 23% 34%, #fffacf, transparent) 0 0/89px 93px,
+    radial-gradient(1.4px 1px at 59% 17%, #fdcba2, transparent) 0 0/163px 141px,
+    radial-gradient(1px 1px at 13% 67%, #cecaff, transparent) 0 0/37px 57px;
+}
+.orbit {
+  position: relative;
+  touch-action: none;
+  cursor: grab;
+  min-width: 0;
+  outline-offset: -12px;
+}
+.orbit:active {
+  cursor: grabbing;
+}
+.orbitTitle {
+  position: absolute;
+  left: 3.5vw;
+  top: 1.5vh;
+  z-index: 3;
+  pointer-events: none;
+  text-shadow: 0 2px 7px black;
+}
+.orbitTitle h1,
+.bayTitle h1 {
+  font-size: clamp(30px, 3vw, 60px);
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: #ffdf9f;
+}
+.orbitTitle span {
+  display: block;
+  border-top: 1px solid #d59957;
+  padding-top: 6px;
+  margin-top: 4px;
+  font: 600 clamp(17px, 1.45vw, 28px) var(--label);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+.atlasSwitch {
+  top: 2vh;
+  bottom: auto;
+  right: 2vw;
+}
+.planet {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 14%;
+  width: min(104%, 102vh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #16111a url(/assets/textures/mars.jpg) center/cover;
+  box-shadow:
+    0 -1px 3px 1px #ffefbf,
+    9px -5px 16px #ff8a28bf,
+    0 0 65px #fb792c50;
+}
+.planet:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 8px 18px #ffcb8670,
+    inset 0 -38px 75px #070616;
+  pointer-events: none;
+}
+.planet canvas,
+.planet > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.planet canvas {
+  border-radius: inherit;
+}
+.planet > svg {
+  filter: drop-shadow(1px 1px 2px #200e00);
+}
+.planet.flat {
+  border-radius: 2%;
+  width: 89%;
+  height: 60%;
+  top: 23%;
+  background-size: 100% 100%;
+  box-shadow: 0 0 0 2px var(--edge);
+}
+.flat canvas {
+  display: none;
+}
+.marker {
+  position: absolute;
+  translate: -50% -50%;
+  padding: 0;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  width: clamp(49px, 4.8vw, 92px);
+  aspect-ratio: 1;
+  font: 700 clamp(18px, 1.6vw, 36px)/1 var(--title);
+  border: 3px double #e8bc73;
+  background: radial-gradient(#452415, #100b11);
+  box-shadow: 0 5px 13px black;
+  gap: 2px;
+  z-index: 1;
+}
+.marker span {
+  font-size: 12px;
+}
+.marker[aria-pressed="true"],
+.parts [aria-pressed="true"],
+.missionList [aria-pressed="true"] {
+  background: radial-gradient(#b74a10, #512004);
+  color: #fff8cd;
+  border-color: #ffd874;
+  box-shadow:
+    0 0 12px #ff9f28,
+    inset 0 0 9px #ffb636;
+}
+.marker[aria-pressed="true"]:before,
+.hotspot[aria-pressed="true"]:before {
+  content: "";
+  position: absolute;
+  inset: -0.5em;
+  border-radius: 50%;
+  border: 1px solid #ffe776;
+  box-shadow: 0 0 9px #ff9e1d;
+  animation: glow 1s infinite alternate;
+}
+.missionList {
+  display: flex;
+  gap: 0.25vw;
+  left: 50%;
+  translate: -50%;
+  white-space: nowrap;
+}
+.missionList button {
+  background: #140d14d1;
+  padding: 10px 1vw;
+}
+.back,
+.garageNav {
+  font: 700 1.25rem var(--title);
+  background: #100d16df;
+  border-width: 1px 0;
+  letter-spacing: 0.14em;
+  padding: 0.4em 1em;
+  left: 2vw;
+}
+.back:before {
+  content: "‹";
+  color: var(--gold);
+}
+.garageNav {
+  left: auto;
+  right: 1.6vw;
+}
+.dossier,
+.mechanic {
+  z-index: 2;
+  text-align: center;
+}
+.dossier .liner,
+.mechanic .liner {
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 1.4vw 1vh;
+}
+.dossier h2,
+.mechanic h2 {
+  font-size: clamp(24px, 2.05vw, 43px);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.dossier p,
+.mechanic p {
+  font-size: clamp(15px, min(1.25vw, 2.12vh), 23px);
+  line-height: 1.35;
+}
+.vista {
+  width: calc(100% + 2.8vw);
+  margin-top: -2vh;
+  object-fit: cover;
+  height: 28%;
+  mask-image: linear-gradient(#000 77%, transparent);
+}
+.dossier .stats {
+  height: 28%;
+  gap: 0.6vh;
+}
+.dossier .stats strong {
+  padding-left: 1vw;
+  font-size: clamp(18px, 1.56vw, 30px);
+  letter-spacing: 0.12em;
+}
+.dossier .primary,
+.mechanic .primary {
+  font-size: clamp(18px, 1.5vw, 35px);
+  padding: 0.55em 0.4em;
+  min-height: 8vh;
+}
+.locked {
+  color: var(--gold);
+  border-block: 1px solid var(--edge);
+  padding: 1em;
+}
+.bay {
+  padding-top: 9vh;
+  padding-bottom: 6vh;
+  background: #120d13;
+}
+.bayTitle {
+  position: absolute;
+  top: 1.8vh;
+  left: 3vw;
+  right: 3vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bayTitle strong {
+  display: flex;
+  align-items: center;
+  gap: 1vw;
+  font: 700 1.5vw var(--title);
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--gold);
+}
+.hangar {
+  display: grid;
+  grid-template-rows: 1fr 25%;
+  min-height: 0;
+}
+.rig {
+  position: relative;
+  background: url(/assets/equipment/crawler.jpg) center/100% 115%;
+  mask-image: linear-gradient(black 89%, transparent);
+}
+.rig:after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 47% 20%, #ffbc532e, transparent 55%),
+    radial-gradient(ellipse 8% 3% at 74% 44%, #70dfff8a, transparent);
+  animation: glow 3s alternate infinite;
+}
+.hotspot {
+  position: absolute;
+  translate: -50% -50%;
+  width: 22px;
+  height: 22px;
+  border: 2px solid #ffde83;
+  background: #241008;
+  box-shadow: 0 0 9px #ff8000;
+  border-radius: 50%;
+  padding: 0;
+}
+.hotspot[aria-pressed="true"] {
+  background: #ffb800;
+}
+.parts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1vh 0.8vw;
+  padding: 0 2vw 2.7vh;
+}
+.parts button {
+  background: linear-gradient(145deg, #422816, #130f12);
+  font-size: clamp(16px, 1.37vw, 29px);
+  letter-spacing: 0.12em;
+  box-shadow:
+    inset 0 0 0 3px #191013,
+    inset 0 0 0 4px #a46836;
+  clip-path: var(--cut);
+  padding: 0.3em;
+}
+.parts svg,
+.blueprint svg {
+  color: var(--gold);
+  filter: drop-shadow(0 0 10px #f39b3255);
+}
+.bay .back {
+  bottom: 1.6vh;
+  font-size: 17px;
+}
+.blueprint {
+  display: grid;
+  place-items: center;
+  height: 30%;
+  width: 100%;
+  background:
+    repeating-radial-gradient(
+      circle,
+      #ca87373d 1px,
+      transparent 2px,
+      transparent 29px
+    ),
+    repeating-conic-gradient(#c18f4922 0deg 0.5deg, transparent 0.5deg 30deg);
+  mask-image: radial-gradient(ellipse, #000 58%, transparent 74%);
+}
+.blueprint svg {
+  width: auto;
+  height: 68%;
+  max-width: 50%;
+}
+.upgrade {
+  font: 700 clamp(31px, 3vw, 72px) var(--title);
+}
+.upgrade b {
+  color: var(--cyan);
+}
+.status,
+.mechanic small {
+  color: #e6bb84;
+}
+.subPage {
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(#0b081687, #0b0816ac),
+    url(/assets/terrain/dunes.jpg) center/cover;
+  overflow: auto;
+}
+.box {
+  width: min(490px, 94vw);
+  padding: clamp(18px, 3vh, 42px);
+  display: grid;
+  gap: 1.5vh;
+  background: #150f14f7;
+  border: 4px double #bc864a;
+  box-shadow: 0 0 45px black;
+  text-align: center;
+  max-height: 97dvh;
+  overflow: auto;
+}
+.box .emblem {
+  height: 10vh;
+}
+.box button {
+  font-size: clamp(16px, 1.35vw, 25px);
+}
+.box .subBack {
+  background: none;
+  border-color: #c28a4244;
+}
+.box label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.box label b {
+  color: var(--gold);
+  min-width: 44px;
+}
+.box input,
+.box select {
+  background: #291a16;
+  border: 1px solid var(--edge);
+  font: inherit;
+  color: var(--cream);
+  padding: 6px 12px;
+  flex: 1;
+  accent-color: #ffd082;
+  min-width: 0;
+}
+.box p,
+.records {
+  color: #f5d6b6;
+  line-height: 1.4;
+}
+.records article {
+  padding: 10px 0;
+  border-block: 1px solid #6a482a;
+}
+.mapPreview {
+  height: 17vh;
+  position: relative;
+  background-size: cover;
+  border: 1px solid #ce9951;
+}
+.mapPreview i {
+  width: 5%;
+  height: 5%;
+  position: absolute;
+}
+.mapPreview span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  padding: 5px 10px;
+  background: #160d14ee;
+  font: 600 18px var(--label);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.field {
+  gap: 0.35vh;
+}
+.field .eta {
+  font-size: clamp(13px, 1.1vw, 22px);
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+.weather,
+.utility {
+  position: absolute;
+  top: 0;
+  right: 1.5%;
+  font: 600 clamp(15px, 1.21vw, 23px) var(--label);
+  text-transform: uppercase;
+  letter-spacing: 0.095em;
+  background: #140e17da;
+  padding: 0.4em 0.8em;
+  border-bottom: 1px solid var(--edge);
+  text-align: right;
+  z-index: 4;
+}
+.weather b {
+  display: block;
+  color: #ffd064;
+  letter-spacing: 0.04em;
+}
+.utility {
+  right: auto;
+  left: 1.5%;
+  color: var(--cyan);
+}
+.burrow,
+.futurePos,
+.monster,
+.dustBurst {
+  position: absolute;
+  pointer-events: none;
+}
+.burrow {
+  width: 6%;
+  height: 6%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse,
+    #280904 6%,
+    #b23e1a 26%,
+    #f9a24b88 50%,
+    transparent 65%
+  );
+  transition:
+    top 0.3s,
+    left 0.3s,
+    transform 0.26s;
+  filter: drop-shadow(0 2px 2px #170913);
+}
+.burrow i {
+  position: absolute;
+  right: 26%;
+  width: 58%;
+  height: 100%;
+  border-radius: 50%;
+  border-right: 4px ridge #ffb16a;
+  animation: ridge 1s ease-out infinite;
+}
+.burrow i:nth-child(2) {
+  animation-delay: -0.35s;
+}
+.burrow i:nth-child(3) {
+  animation-delay: -0.67s;
+}
+.burrow b {
+  position: absolute;
+  right: 1%;
+  top: 50%;
+  transform: translateY(-54%);
+  color: #fff0bb;
+  font: 700 2.2vw var(--label);
+}
+.cool {
+  opacity: 0.5;
+  filter: grayscale(1);
+}
+@keyframes ridge {
+  to {
+    transform: translateX(-80%) scale(0.8);
+    opacity: 0.1;
+  }
+}
+.futurePos {
+  translate: -50% -50%;
+  border: 1px dashed white;
+  background: #ad280aef;
+  border-radius: 50%;
+  padding: 1px 6px;
+}
+.monster {
+  width: 25%;
+  translate: 8% -99%;
+  filter: drop-shadow(0 0 12px #ec440477);
+  animation: emerge 0.62s ease-out;
+}
+@keyframes emerge {
+  from {
+    opacity: 0;
+    transform: translateY(28%) scale(0.7);
+  }
+}
+.dustBurst {
+  translate: -50% -50%;
+  width: 30%;
+  aspect-ratio: 2;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #fff1b9bb, #d2864177, transparent 67%);
+  animation: wave 1.35s ease-out both;
+  opacity: 0;
+}
+.dustBurst img {
+  width: 33%;
+  position: absolute;
+  top: 28%;
+  left: 34%;
+  filter: grayscale(1);
+}
+@keyframes wave {
+  0% {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+.grid .fracture {
+  outline: 2px solid gold;
+  background: repeating-linear-gradient(
+    40deg,
+    #230c0d 2px,
+    #fd9827 3px 6px
+  ) !important;
+  animation: glow 1s infinite alternate;
+}
+.squall {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+  height: 22%;
+  background: radial-gradient(
+    ellipse at right,
+    #3a1713eb,
+    #9e462a88 57%,
+    transparent 72%
+  );
+  animation: gust 6s infinite alternate;
+}
+.endbuttons {
+  display: flex;
+  gap: 0.5vw;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.endbuttons button {
+  padding: 0.5em 0.58em;
+}
+.report .liner {
+  gap: 1.6vh;
+  padding: 3vh 2vw;
+}
+.report .primary {
+  min-height: 6vh;
+  font-size: 1.2rem;
+}
+.launch,
+.wreck {
+  position: absolute;
+  left: 12%;
+  bottom: 20%;
+  color: #ffcb78;
+  transform: rotate(-45deg);
+  animation: liftOff 3.4s cubic-bezier(0.85, 0.02, 0.71, 1) forwards;
+  filter: drop-shadow(0 0 23px #ffb333);
+}
+.launch i {
+  width: 34px;
+  height: 150px;
+  background: linear-gradient(white, #ff8633, transparent);
+  transform: rotate(45deg);
+  position: absolute;
+  right: 96%;
+  top: 54%;
+  mask-image: radial-gradient(ellipse, #000, transparent 70%);
+}
+@keyframes liftOff {
+  0%,
+  30% {
+    translate: 0 0;
+  }
+  100% {
+    translate: 0 -100vh;
+  }
+}
+.wreck {
+  width: 19vw;
+  left: 3%;
+  filter: grayscale(0.8) brightness(0.6);
+  transform: none;
+  animation: none;
+}
+.contrast {
+  --gold: #ffdf88;
+  --cream: white;
+  --edge: #fbd995;
+  --cyan: #aaffff;
+}
+.contrast .liner,
+.contrast .menu button,
+.contrast .legend {
+  background: #090614df;
+}
+.contrast .grid > div {
+  border-color: #fff7;
+}
+.contrast .app:after {
+  background: #10091777;
+}
+@media (max-height: 760px) and (min-width: 901px) {
+  .field {
+    padding-top: 0.8vh;
+    padding-bottom: 0.75vh;
+    gap: 2px;
+  }
+  .field h2 {
+    font-size: 23px;
+  }
+  .field span {
+    font-size: 16px;
+  }
+  .briefPanel .emblem {
+    height: 11%;
+  }
+}
+@media (max-width: 1000px) {
+  .titleColumn {
+    width: 49vw;
+  }
+  .titleScene {
+    background-position: 60% center;
+    background-size: cover;
+  }
+  .menu {
+    width: 95%;
+  }
+  .missionList {
+    bottom: 12vh;
+  }
+  .planet {
+    width: 98%;
+    top: 24%;
+  }
+  .garageNav,
+  .back {
+    bottom: 3vh;
+  }
+  .orbitTitle h1,
+  .bayTitle h1 {
+    font-size: 24px;
+  }
+  .orbitTitle span {
+    font-size: 15px;
+  }
+  .parts button {
+    letter-spacing: 0.04em;
+    font-size: 14px;
+  }
+}
+@media (max-width: 760px) {
+  .titleColumn {
+    width: 93%;
+    top: 7vh;
+  }
+  .titleScene {
+    background-image:
+      linear-gradient(90deg, #080611cc, transparent),
+      url(/assets/terrain/dunes.jpg);
+  }
+  .titleColumn .brand {
+    font-size: 13vw;
+  }
+  .titleColumn .emblem {
+    max-width: 80%;
+    height: 13vh;
+  }
+  .menu {
+    margin-top: 5vh;
+  }
+  .menu button {
+    font-size: clamp(17px, 5vw, 26px);
+    padding: 0.45em 1.5em;
+    letter-spacing: 0.15em;
+  }
+  .manifest {
+    font-size: 14px;
+    letter-spacing: 0.04em;
+  }
+  .demoProfile {
+    font-size: 13px;
+  }
+  .planetPage,
+  .bay {
+    display: block;
+    overflow: auto;
+    height: auto;
+    padding: 8px 2vw 3vh;
+  }
+  .orbit {
+    height: min(110vw, 600px);
+    overflow: hidden;
+  }
+  .orbitTitle h1 {
+    font-size: 19px;
+  }
+  .planet {
+    top: 20%;
+    width: 96%;
+  }
+  .marker {
+    width: 37px;
+    font-size: 14px;
+  }
+  .marker svg {
+    height: 10px;
+  }
+  .missionList {
+    bottom: 14%;
+  }
+  .missionList button {
+    padding: 5px 10px;
+  }
+  .back,
+  .garageNav {
+    font-size: 16px;
+    bottom: 1.2vh;
+  }
+  .planet.flat {
+    top: 20%;
+    height: 59%;
+  }
+  .dossier,
+  .mechanic {
+    height: 560px;
+  }
+  .dossier .liner,
+  .mechanic .liner {
+    padding-inline: 4vw;
+  }
+  .vista {
+    width: 109%;
+  }
+  .bayTitle {
+    position: relative;
+    top: auto;
+    left: auto;
+    padding: 10px;
+  }
+  .bayTitle h1 {
+    font-size: 16px;
+  }
+  .bayTitle strong {
+    font-size: 14px;
+  }
+  .bay .back {
+    position: relative;
+    bottom: auto;
+    margin-top: 10px;
+  }
+  .hangar {
+    height: max(420px, 110vw);
+    grid-template-rows: 1fr 32%;
+  }
+  .parts button {
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1;
+  }
+  .blueprint {
+    height: 21%;
+  }
+  .truckIcon {
+    min-width: 35px;
+  }
+  .weather,
+  .utility {
+    font-size: 13px;
+  }
+  .report .liner {
+    padding: 30px 6vw;
+  }
+  .field .eta {
+    font-size: 12px;
+  }
+}
+.blueprint {
+  position: relative;
+  overflow: hidden;
+}
+.partView {
+  width: 100%;
+  height: 100%;
+  background: url(/assets/equipment/crawler.jpg) no-repeat;
+  background-size: 310% auto;
+  mask-image: radial-gradient(ellipse, #000 37%, transparent 71%);
+  filter: sepia(0.36);
+}
+.blueprint svg {
+  position: absolute;
+  right: 7%;
+  bottom: 12%;
+  height: 25%;
+  background: #0e0a0fcc;
+  border: 1px solid;
+  padding: 5px;
+  border-radius: 50%;
+}
+.monster.mirror {
+  translate: -108% -99%;
+  scale: -1 1;
+}
+.toast {
+  pointer-events: none;
+  text-align: center;
+}
+.legend span:first-child {
+  color: #ffba86;
+}
+.legend span:nth-child(2) {
+  color: var(--cyan);
+}
+.legend span:nth-child(3) {
+  color: var(--cream);
+}
+.legend span:nth-child(4) {
+  color: var(--red);
+}
+.wake {
+  position: absolute;
+  width: 13%;
+  aspect-ratio: 2;
+  translate: -65% -48%;
+  background: radial-gradient(ellipse, #ffdf98, #e7a45477, transparent 67%);
+  animation: wave 0.42s both;
+  opacity: 0;
+}
+.launch {
+  transform: none;
+}
+.launch i {
+  transform: none;
+  left: 25%;
+  right: auto;
+  top: 92%;
+  width: 50%;
+}
+.launch svg {
+  position: relative;
+  z-index: 1;
+}
+.planetPage .dossier .eyebrow {
+  color: var(--gold);
+}
+.tactical .deposit img {
+  pointer-events: none;
+}
+.tactical .pin {
+  pointer-events: auto;
+}
+.tactical .deposit:enabled img,
+.overview .deposit:enabled img {
+  pointer-events: auto;
+}
+.deposit:focus-visible .pin {
+  background: #ffdf8c;
+  color: #241314;
+  outline: 2px solid white;
+}
+.mechanic .eyebrow {
+  color: var(--gold);
+}
+@media (min-width: 1100px) {
+  .subPage .box {
+    min-width: 435px;
+  }
+}
