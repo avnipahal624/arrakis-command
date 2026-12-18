@@ -13,7 +13,6 @@
   "dependencies": {
     "@fontsource/barlow": "^5.2.0",
     "@fontsource/barlow-condensed": "^5.2.0",
-    "@fontsource/cinzel": "^5.2.0",
     "@noble/hashes": "^2.0.1",
     "lucide-react": "^0.561.0",
     "react": "^19.2.0",

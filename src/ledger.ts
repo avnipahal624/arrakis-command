@@ -96,3 +96,49 @@ export function tamper(entries: Entry[]) {
       ? e.message.replace("−1 water", "−9 water")
       : e.message + " • edited";
 }
+
+export function inspect(entries: Entry[]) {
+  let total = 0,
+    banked = 0,
+    previous = genesis;
+  const rows = entries.map((e, i) => {
+    const computed = digest(e),
+      m = e.meta;
+    if (e.kind === "Extract")
+      total += Number(e.message.match(/^\+(\d+)/)?.[1] || 0);
+    let reason = "";
+    if (m) {
+      if (m.delivered > total || m.delivered + m.cargo > total)
+        reason = "More spice claimed than mined";
+      else if (m.delivered < banked) reason = "Banked spice decreased";
+      else if (e.kind === "Weighbridge" && parseInt(e.message) !== m.cargo)
+        reason = "Scale exceeds measured cargo";
+      else if (e.kind === "Water" && parseInt(e.message) !== m.water)
+        reason = "Water balance disagrees with reserve";
+      else if (
+        e.kind === "Move" &&
+        (!e.message.endsWith("−1 water") ||
+          m.water > (entries[i - 1]?.meta?.water ?? Infinity))
+      )
+        reason = "Impossible water debit";
+      else if (e.kind === "Delivery" && m.delivered <= banked)
+        reason = "Repeated deposit";
+      if (!reason && computed === e.hash) banked = m.delivered;
+    }
+    const valid =
+      !reason &&
+      e.previous === previous &&
+      computed === e.hash &&
+      e.id === i + 1;
+    previous = e.hash;
+    return { e, computed, reason, valid };
+  });
+  const invalid = rows.filter((r) => !r.valid);
+  return {
+    rows,
+    broken: invalid[0]?.e.id ?? 0,
+    score: invalid.length
+      ? Math.min(99, Math.floor(100 * (1 - invalid.length / entries.length)))
+      : 100,
+  };
+}

@@ -1,3 +1,29 @@
+:root {
+  --label: "Barlow Condensed", sans-serif;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+button {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.5em 0.8em;
+  border: 1px solid;
+  cursor: pointer;
+  text-transform: uppercase;
+}
+button:disabled {
+  opacity: 0.59;
+  cursor: default;
+}
 .wgwind {
   --ice: #f6f1e7;
   --sand: #ffda99;
@@ -598,4 +624,458 @@
 .wgwind .wgreadings,
 .wgwind .wgcompass {
   text-shadow: 0 1px 4px #100e0cd4;
+}
+.gate .mast {
+  top: 47%;
+}
+.gate h1 {
+  margin-bottom: 4.5vh;
+}
+.wgwind .wing .demo {
+  width: auto;
+  padding: 0 18px;
+  border-radius: 0;
+  margin-right: 9px;
+}
+.gate footer {
+  bottom: 3.3%;
+  color: #fff0d3;
+  text-shadow: 0 1px 4px black;
+  flex-wrap: wrap;
+}
+.wgwind .veil {
+  z-index: 5;
+  background-color: #10151aea;
+  padding: 3vh 4vw;
+}
+.wgwind .veil.story {
+  background:
+    linear-gradient(90deg, #090d11ec, #090d1177, transparent),
+    url(/assets/basin/gate.webp) center/cover;
+  justify-items: start;
+  padding-left: 8%;
+}
+.wgwind .veil.slide1 {
+  background-image:
+    linear-gradient(90deg, #090d11ec, #090d1177, transparent),
+    url(/assets/basin/runner.webp);
+}
+.wgwind .veil.slide2 {
+  background-image:
+    linear-gradient(90deg, #090d11ec, #090d1177, transparent),
+    url(/assets/basin/breach.webp);
+}
+.wgwind .veil.story p {
+  font-size: 21px;
+}
+.wgwind .veil:is(.wide, .wgmap, .wgaudit, .wglog, .wgreplay) section {
+  width: min(1090px, 100%);
+  min-width: 0;
+}
+.wgwind .veil .row {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.stack,
+.choices,
+.keys,
+.plans,
+.hangar,
+.paths,
+.crew {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.plans,
+.keys,
+.paths {
+  grid-template-columns: 1fr 1fr;
+}
+.plans,
+.hangar {
+  align-items: center;
+  gap: 3vw;
+}
+.keys {
+  gap: 20px 10px;
+  margin: 0 0 14px;
+}
+.hangar {
+  grid-template-columns: 0.62fr 1.44fr 1.04fr;
+}
+.turntable {
+  width: 100%;
+  background:
+    radial-gradient(ellipse at 50% 70%, #d5985533, transparent 65%),
+    repeating-linear-gradient(90deg, transparent 0 48px, #ffffff06 49px 50px);
+}
+.crew {
+  grid-template-columns: repeat(5, 1fr);
+}
+.crew button div {
+  width: 100%;
+  aspect-ratio: 1;
+  background: url(/assets/basin/crew.webp) 0 0/300% 200%;
+}
+.wgwind .veil :is(.crew, .choices, .stack, .paths) button {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  text-align: left;
+  justify-content: stretch;
+  letter-spacing: 0.065em;
+}
+.wgwind .veil .crew button {
+  padding: 10px;
+  gap: 12px;
+}
+.crew small {
+  font-size: 0.88rem;
+  letter-spacing: 0.1em;
+}
+.wgwind .veil button[aria-pressed="true"],
+.wgwind .veil button:enabled:hover:not(.wglaunch) {
+  background: #eeb77e1c;
+  color: white;
+  border-color: #ffcf93;
+}
+.wgwind .veil button span {
+  font:
+    500 16px/1.19 Barlow,
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.wgwind .veil b {
+  font-weight: 600;
+}
+.wgwind .veil .choices button {
+  padding: 9px 14px;
+}
+.wgwind .veil .choices p,
+.wgwind .veil .plans p {
+  margin: 3px 0;
+  line-height: 1.26;
+}
+.wgwind .veil .inline {
+  display: inline-flex;
+  min-height: 20px;
+  padding: 2px 6px;
+}
+.wgwind .veil .atlas {
+  height: min(46vh, 435px);
+  display: block;
+  cursor: crosshair;
+  border: 1px solid #ffffff30;
+}
+.regions {
+  width: 100%;
+  background: #151e21;
+}
+.wgwind .legend {
+  font-size: 15px;
+  color: #ebddc9;
+  padding: 4px 0 8px;
+}
+.legend span,
+.paths button:nth-child(2) b {
+  color: #98efff;
+}
+.paths {
+  margin: 7px 0;
+}
+.entries {
+  max-height: 54vh;
+  overflow: auto;
+}
+.auditHead,
+.wgwind .entries button {
+  display: grid;
+  grid-template-columns: 1fr 20% 20%;
+  text-align: left;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+}
+.auditHead {
+  color: #ffc98f;
+}
+.entries code {
+  font-size: 15px;
+  user-select: text;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.entries button em {
+  color: #ff997a;
+  margin-left: 1em;
+}
+.wgwind .entries button.broken {
+  background: #892e1c77 !important;
+  border-color: #ff805a !important;
+}
+.wgwind .entries button.suspect {
+  border-left: 3px solid #ffcd82 !important;
+}
+.wgwind .entries button[aria-disabled="true"] {
+  cursor: default;
+}
+.good {
+  color: #81ecc2;
+}
+.wgwind .red {
+  color: #ff936c;
+}
+.wgwind .wgcompass {
+  top: 2.6%;
+  font-size: 17px;
+  width: min(31%, 340px);
+}
+.wgcompass strong {
+  font-size: 37px;
+}
+.wgwind .wgorders span,
+.wgwind .scope strong {
+  font: 600 19px var(--label);
+  letter-spacing: 0.04em;
+}
+.wgwind .integrity {
+  position: absolute;
+  top: calc(4% + 53px);
+  right: 3%;
+  font-size: 16px;
+  display: grid;
+  gap: 3px;
+  text-align: right;
+  letter-spacing: 0.04em;
+  background: #141a1dbd;
+  color: #bce8de;
+}
+.integrity code {
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0.09em;
+}
+.wgwind .wgreadings {
+  background: linear-gradient(90deg, #101418bc, #161a1b6e);
+  padding: 10px 17px;
+  min-width: 168px;
+  border-left: 2px solid #ffda99;
+}
+.wgwind .wgreadings progress {
+  width: 100%;
+  margin: 0;
+  height: 10px;
+}
+.wgwind .wgreadings div:first-child {
+  color: #bdeeff;
+}
+.wgwind .controls {
+  gap: 7px;
+  width: min(calc(100% - 430px), 900px);
+}
+.wgwind .controls > span {
+  font-size: 17px;
+  letter-spacing: 0.035em;
+  text-transform: none;
+}
+.wgwind .notice,
+.wgwind .alert {
+  top: max(128px, 19%);
+  font-size: 19px;
+  letter-spacing: 0.04em;
+}
+.wgwind .scope strong {
+  background: #0d1318bf;
+  padding: 3px 10px;
+}
+.wgwind .wgradar {
+  aspect-ratio: 1;
+  height: auto;
+  display: block;
+}
+.wgwind .danger {
+  box-shadow: inset 0 0 140px #ff24179e;
+  animation: alarm 1.1s infinite alternate;
+}
+@keyframes alarm {
+  to {
+    box-shadow: inset 0 0 60px #ff241744;
+  }
+}
+.still * {
+  animation: none !important;
+  transition: none !important;
+}
+.wgwind .veil .stack button:disabled {
+  opacity: 0.8;
+}
+@media (max-height: 760px) {
+  .wgwind .veil .choices {
+    gap: 6px;
+  }
+  .wgwind .veil .choices button {
+    padding: 7px 12px;
+  }
+  .wgwind .veil .atlas {
+    height: 43vh;
+  }
+  .wgwind .veil h2 {
+    margin: 0;
+    font-size: 40px;
+  }
+  .wgwind .veil .plans p {
+    font-size: 15px;
+  }
+  .wgwind .veil .entries button {
+    min-height: 39px;
+  }
+  .gate .mast {
+    top: 48%;
+  }
+  .gate h1 {
+    margin-bottom: 3.5vh;
+  }
+}
+@media (max-width: 940px) {
+  .wgwind .controls {
+    width: 60%;
+  }
+  .wgwind .wgreadings {
+    padding: 7px;
+    min-width: 115px;
+  }
+  .crew {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .plans,
+  .hangar {
+    grid-template-columns: 1fr;
+  }
+  .turntable,
+  .regions {
+    max-width: 430px;
+  }
+  .auditHead,
+  .wgwind .entries button {
+    grid-template-columns: 1fr 26% 26%;
+  }
+  .entries code {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 650px) {
+  .gate .mast {
+    top: auto;
+    bottom: 12%;
+  }
+  .gate h1 {
+    font-size: min(14vw, 10vh);
+  }
+  .wgwind footer {
+    gap: 5px;
+    font-size: 11px;
+    max-width: 90%;
+  }
+  .wgwind .wgcompass {
+    top: 11%;
+    font-size: 14px;
+    width: 50%;
+  }
+  .wgcompass strong {
+    font-size: 26px;
+  }
+  .wgwind .wgorders span,
+  .wgwind .scope strong {
+    font-size: 15px;
+  }
+  .wgwind .wgorders {
+    top: 2%;
+  }
+  .wgwind .wing.topRight {
+    top: 2%;
+  }
+  .wgwind .integrity {
+    font-size: 13px;
+    top: calc(2% + 42px);
+    padding: 4px;
+  }
+  .wgwind .alert,
+  .wgwind .notice {
+    top: 25%;
+    font-size: 16px;
+  }
+  .wgwind .controls {
+    width: 97%;
+    bottom: 62px;
+  }
+  .wgwind .wgreadings,
+  .wgwind .scope {
+    bottom: 165px;
+  }
+  .crew {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .wgwind .veil button span {
+    font-size: 14px;
+  }
+  .wgwind .veil .atlas {
+    height: 32vh;
+  }
+  .wgwind .veil section {
+    min-width: 0;
+  }
+}
+@media (max-height: 540px) {
+  .gate .mast {
+    top: 49%;
+    bottom: auto;
+    translate: 0 -50%;
+  }
+  .wgwind .wgcompass {
+    font-size: 13px;
+    top: 1%;
+  }
+  .wgcompass strong {
+    font-size: 23px;
+  }
+  .wgwind .alert,
+  .wgwind .notice {
+    top: 23%;
+    font-size: 14px;
+    max-width: 50%;
+  }
+}
+@media (min-width: 651px) {
+  .wgwind .alert {
+    top: max(125px, 19%);
+    left: 3%;
+    translate: none;
+    max-width: min(32%, 400px);
+    text-align: left;
+    letter-spacing: 0.02em;
+    border-left: 3px solid #ff713c;
+    border-top: 0;
+    background: #241713f2;
+  }
+  .wgwind .alert progress {
+    margin: 0;
+    width: 100%;
+    accent-color: #ff7946;
+  }
+}
+@media (max-width: 650px) {
+  .wgwind .alert {
+    bottom: 42%;
+    top: auto;
+    padding: 6px 10px;
+  }
+}
+@media (max-height: 540px) and (min-width: 651px) {
+  .wgwind .alert {
+    top: 30%;
+    padding: 6px 10px;
+  }
 }

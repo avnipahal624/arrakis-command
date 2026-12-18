@@ -47,7 +47,7 @@ export function surface(sand = false) {
       231 +
         grain +
         (random[i] - 0.5) * (sand ? 21 : 37) +
-        (sand ? 9 * ridges : 0),
+        (sand ? (16 * ridges) / Math.sqrt(1 + ridges * ridges) : 0),
       138,
       255,
     );
@@ -84,12 +84,12 @@ export function sky() {
         0,
         1,
       );
-      const sun = Math.hypot(i - 857, j - 315),
-        moon = Math.hypot(i - 860, j - 316);
+      const sun = Math.hypot(i - 959, j - 359),
+        moon = Math.hypot(i - 960, j - 360);
       let glow = 111 * Math.exp(-sun / 47) + 55 * Math.exp(-sun / 9);
-      if (sun < 12 && moon >= 11.7) glow = 245;
-      if (moon < 11.7) glow = 10;
-      const haze = clamp((y - 0.79) * 5, 0, 1);
+      glow += 240 * Math.exp(-Math.abs(sun - 20) / 3.2);
+      if (moon < 18.8) glow = -90;
+      const haze = clamp((y - 0.88) * 8, 0, 1);
       const k = (i + j * 2048) * 4;
       data[k] = (51 + 163 * t + glow) * (1 - haze) + 219 * haze;
       data[k + 1] = (60 + 127 * t + glow * 0.84) * (1 - haze) + 191 * haze;
@@ -160,6 +160,13 @@ export class Raster {
           az = v[a + 2],
           bz = v[b + 2],
           cz = v[d + 2];
+        if (az > 315 && bz > 315 && cz > 315) continue;
+        const side = (this.w * 0.5) / this.f;
+        if (
+          (v[a] > az * side && v[b] > bz * side && v[d] > cz * side) ||
+          (v[a] < -az * side && v[b] < -bz * side && v[d] < -cz * side)
+        )
+          continue;
         if (az < 0.18 && bz < 0.18 && cz < 0.18) continue;
         if (az > 0.18 && bz > 0.18 && cz > 0.18) {
           this.tri(

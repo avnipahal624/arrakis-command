@@ -8,7 +8,6 @@ import {
   clamp,
   dist,
   height,
-  veins,
   blocked,
   Point,
 } from "./sim";
@@ -50,21 +49,45 @@ export function createWorld(
     parent.add(obj);
     return obj;
   }
-  add(M.terrain(), scene, true);
+  add(M.terrain(s.fields, s.barriers, s.profile.area), scene, true);
   add(M.castle());
-  add(M.valley());
-  const towers = veins.map((v) => {
+  add(M.valley(s.barriers));
+  const towers = s.fields.map((v) => {
     const o = add(M.mine());
+    o.scale.y = 0.64;
     o.position.set(v.x, height(v.x, v.z), -v.z);
     return o;
   });
-  const car = add(M.vehicle()),
+  const car = add(M.vehicle(s.profile.rig)),
     man = add(M.pilot());
   const joints = [-1, 1, -1, 1].map((k, i) => {
     let part = add(M.limb(i < 2), man);
     part.position.set((i < 2 ? 0.14 : 0.36) * k, i < 2 ? 0.83 : 1.46, 0);
     return part;
   });
+  for (const k of [-1, 1])
+    for (const v of [16, 37, 44]) {
+      const guard = man.clone();
+      guard.position.set(k * (13 + sin(v)), 0.04, -v);
+      guard.rotation.y = k * 1.56;
+      scene.add(guard);
+    }
+  const bit = new M.Shape();
+  for (let i = 0; i < 8; i++)
+    bit.box(
+      0.36 * cos(i * 0.78),
+      0.18 * i,
+      0.36 * sin(i * 0.78),
+      0.42,
+      0.21,
+      0.4,
+      0xffb854,
+    );
+  const drill = add(bit, car);
+  drill.position.set(-2.44, -0.2, 0.55);
+  const bin = new M.Shape();
+  bin.box(0, 0, 0, 2.52, 0.44, 1.56, 0xff8327, 1.45);
+  const load = add(bin, car);
   const scarf = new M.Shape();
   scarf.box(0, 0, 0, 0.175, 0.055, 1.19, 0xc07334);
   const strip = add(scarf, man);
@@ -89,19 +112,10 @@ export function createWorld(
   const shadow = add(shade),
     foot = add(shadow.geometry);
   foot.scale.set(0.17, 1, 0.27);
-  const track = new M.Shape();
-  for (const k of [-1, 1])
-    track.box(1.69 * k, 0, 0, 1.14, 0.035, 0.33, 0x997855, 0.95);
-  const shoe = new M.Shape();
-  shoe.box(0, 0, 0, 0.18, 0.02, 0.32, 0x977857);
-  const tread = track.build(),
-    print = shoe.build();
-  const tracks = Array.from({ length: 108 }, () => {
-    const t = add(tread);
-    t.visible = false;
-    return t;
-  });
-  geometries.add(print);
+  const tracks: (Point & { yaw: number; t: number; ride: boolean })[] = [];
+  let low = s.profile.low,
+    adaptive = false,
+    slow = 0;
   let last = { x: s.x, z: s.z },
     n = 0,
     viewYaw = s.yaw,
@@ -109,9 +123,9 @@ export function createWorld(
     w = 1,
     orbit = 0,
     pitch = 0,
-    look = false,
     shake = 0;
   function resize() {
+    low = s.profile.low;
     w = canvas.clientWidth;
     h = canvas.clientHeight;
     if (!w || !h) return;
@@ -120,10 +134,17 @@ export function createWorld(
     cam.aspect = w / h;
     cam.updateProjectionMatrix();
     if (renderer) {
-      renderer.setPixelRatio(Math.min(1.6, window.devicePixelRatio));
+      renderer.setPixelRatio(
+        low ? 0.68 : Math.min(1.5, window.devicePixelRatio),
+      );
       renderer.setSize(w, h, false);
     }
-    cpu?.resize(w, h);
+    const res = low
+      ? Math.min(0.42, 440 / w)
+      : adaptive
+        ? Math.min(0.65, 604 / w)
+        : 1;
+    cpu?.resize(w * res, h * res);
   }
   resize();
   window.addEventListener("resize", resize);
@@ -172,11 +193,30 @@ export function createWorld(
   grad.addColorStop(1, "#b78d6100");
   c.fillStyle = grad;
   c.fillRect(0, 0, 96, 96);
+  const film = document.createElement("canvas");
+  film.width = film.height = 160;
+  const filmCtx = film.getContext("2d")!,
+    noise = filmCtx.createImageData(160, 160);
+  for (let i = 0; i < noise.data.length; i += 4) {
+    const luminance = Math.random() * 255;
+    noise.data.set([luminance, luminance, luminance, 255], i);
+  }
+  filmCtx.putImageData(noise, 0, 0);
+  const grain = fx.createPattern(film, "repeat")!;
   function puff(x: number, z: number, size: number) {
     dust.push({ x, y: height(x, z) + 0.45, z, life: 1, size });
   }
   function draw(dt: number) {
     const { x, z, yaw, riding, age, worm: beast } = s;
+    if (cpu && !adaptive && dt > 0.14 && ++slow > 5) {
+      adaptive = true;
+      resize();
+    }
+    if (low !== s.profile.low) resize();
+    drill.visible = s.mining;
+    drill.rotation.y = age * 17;
+    load.visible = s.cargo > 0;
+    load.position.set(0, 2.96 + (0.38 * s.cargo) / s.cap, 1.92);
     const rig = riding ? s : s.car;
     place(car, rig, rig.yaw, 0.09 + sin(s.walk * 3) * 0.035);
     place(shadow, rig, rig.yaw, 0.075);
@@ -200,11 +240,7 @@ export function createWorld(
       );
     }
     if (dist(last, s) > (riding ? 0.63 : 0.83)) {
-      const item = tracks[n++ % tracks.length];
-      item.visible = true;
-      item.geometry = riding ? tread : print;
-      const k = riding ? 0 : n % 2 ? -0.145 : 0.145;
-      place(item, { x: x + k * cos(yaw), z: z - k * sin(yaw) }, yaw, 0.055);
+      if (dist(last, s) < 8) tracks.push({ x, z, yaw, t: age, ride: riding });
       last = { x, z };
       if (riding && z > 61)
         for (const a of [-1, 1])
@@ -223,45 +259,53 @@ export function createWorld(
       part.visible = !!beast;
       if (!beast) return;
       const q = beast.heading + sin(age * 1.8 - 0.4 * i) * 0.145,
-        X = beast.x - sin(q) * i * 3.68,
-        Z = beast.z - cos(q) * i * 3.68;
+        X = beast.x - sin(q) * i * 5.3,
+        Z = beast.z - cos(q) * i * 5.3;
+      part.scale.setScalar(1.63);
       const lift =
-        sin(2.2 * age - i * 0.55) * 2.5 - 1.65 + max(0, 1 - i / 5) * 7.4;
+        -18 * max(0, 1 - beast.age / 1.35) +
+        sin(2.2 * age - i * 0.55) * 2.5 -
+        1.65 +
+        max(0, 1 - i / 6) * 12.4;
       part.position.set(X, height(X, Z) + lift, -Z);
       part.rotation.set(0.31 * cos(age * 2.2 - 0.55 * i), -q, 0, "YXZ");
       if (i < 5 && Math.random() < 0.5)
-        puff(X + Math.random() * 8 - 4, Z, 4 + Math.random() * 4);
+        puff(X + Math.random() * 8 - 4, Z, 7 + Math.random() * 9);
     });
     const lock =
-      beast && (look || s.mining || (Math.abs(s.speed) < 0.5 && !s.auto));
+      beast &&
+      Math.abs(orbit) < 0.1 &&
+      (s.mining || (Math.abs(s.speed) < 0.5 && !s.auto));
     const wanted = lock ? bearing(s, beast) : yaw + orbit;
     viewYaw += angle(wanted - viewYaw) * (1 - Math.exp(-dt * 6));
     let radius = riding ? 13.4 : 6.65;
     const a = sin(viewYaw),
       b = cos(viewYaw);
     for (let j = 1; j < radius; j += 0.5)
-      if (blocked(x - a * j, z - b * j, -0.6)) {
+      if (blocked(x - a * j, z - b * j, -0.6, s.barriers)) {
         radius = max(0.8, j - 0.6);
         break;
       }
-    const walk = riding
-      ? 0
-      : Math.min(1, Math.abs(s.speed) / 5) * 0.055 * sin(s.walk * 3.34);
+    const walk =
+      riding || s.profile.reduce
+        ? 0
+        : Math.min(1, Math.abs(s.speed) / 5) * 0.055 * sin(s.walk * 3.34);
     const Y = height(x, z),
       eye = riding ? (lock ? 9.45 : 6.85) : 2.09,
       dx = x - a * radius,
       dz = z - b * radius;
-    shake =
-      s.shock * 0.24 +
-      (beast ? max(0, 1 - dist(beast, s) / 70) * 0.085 : 0) +
-      (s.mining ? 0.028 : 0);
+    shake = s.profile.reduce
+      ? 0
+      : s.shock * 0.24 +
+        (beast ? max(0, 1 - dist(beast, s) / 70) * 0.085 : 0) +
+        (s.mining ? 0.028 : 0);
     cam.position.set(
       dx,
       max(height(dx, dz) + 1.2, Y + eye + walk) + shake * (Math.random() - 0.5),
       -dz,
     );
     const depression = clamp(
-      (riding ? (lock ? 0.327 : 0.202) : z < 0 ? -0.064 : 0.017) + pitch,
+      (riding ? (lock ? 0.153 : 0.202) : z < 0 ? -0.064 : 0.017) + pitch,
       -0.35,
       0.62,
     );
@@ -279,6 +323,83 @@ export function createWorld(
     if (renderer) renderer.render(scene, cam);
     else cpu!.draw(scene, cam);
     fx.clearRect(0, 0, w, h);
+    while (tracks.length && age - tracks[0].t > 5) tracks.shift();
+    for (const tr of tracks) {
+      if (dist(tr, s) < (tr.ride ? 3.7 : 0.46)) continue;
+      for (const side of tr.ride ? [-1, 1] : [0.01]) {
+        const tx = tr.x + 1.64 * side * cos(tr.yaw),
+          tz = tr.z - 1.64 * side * sin(tr.yaw);
+        const p = project(tx, height(tx, tz) + 0.03, tz);
+        if (!p.ok) continue;
+        const size =
+          min(65, focal / max(1, Math.hypot(dx - tx, dz - tz))) *
+          (tr.ride ? 0.82 : 0.21);
+        fx.save();
+        fx.translate(p.x, p.y);
+        fx.scale(1, 0.37);
+        fx.rotate(tr.yaw - viewYaw);
+        glow(0, 0, size, "#382614", 0.49 * (1 - (age - tr.t) / 5));
+        fx.restore();
+      }
+    }
+    if (beast) {
+      const p = project(beast.x, height(beast.x, beast.z), beast.z);
+      if (p.ok) {
+        const r = (focal * 11) / max(9, dist(s, beast));
+        fx.save();
+        fx.translate(p.x, p.y);
+        fx.scale(1, 0.32);
+        for (let i = 0; i < 3; i++) {
+          const k = (beast.age * 1.2 + i / 3) % 1;
+          fx.strokeStyle = "rgba(65,40,22," + 0.72 * (1 - k) + ")";
+          fx.lineWidth = r * 0.115;
+          fx.beginPath();
+          fx.arc(0, 0, r * (0.73 + k), 0, PI * 2);
+          fx.stroke();
+        }
+        fx.restore();
+      }
+    }
+    if (riding) {
+      for (const side of [-1, 1])
+        for (let j = 0; j < 7; j++) {
+          const X = x + side * 1.55 * cos(yaw) + (4 + j * 1.5) * sin(yaw),
+            Z = z - side * 1.55 * sin(yaw) + (4 + j * 1.5) * cos(yaw);
+          const p = project(X, height(X, Z) + 1.47 - j * 0.22, Z);
+          if (p.ok) glow(p.x, p.y, 20 + 5 * j, "#ffdb91", 0.2 - 0.021 * j);
+        }
+      if (s.cargo && cos(viewYaw - yaw) > 0.3) {
+        const p = project(x - 1.9 * sin(yaw), Y + 3.23, z - 1.9 * cos(yaw));
+        if (p.ok) glow(p.x, p.y, 65, "#ff982b", (0.72 * s.cargo) / s.cap);
+      }
+    }
+    for (const [i, f] of s.fields.entries()) {
+      if (!s.stocks[i] || dist(s, f) > 115) continue;
+      for (let j = 0; j < (low ? 42 : 96); j++) {
+        const X = f.x + sin(j * 4.5) * (j % 18),
+          Z = f.z + cos(j * 4.5) * (j % 18);
+        if (Math.hypot(X - x, Z - z) < 3.6) continue;
+        const p = project(
+          X,
+          height(X, Z) + 0.5 + ((j * 0.337 + age * 0.28) % 1) * 2,
+          Z,
+        );
+        if (p.ok)
+          glow(
+            p.x,
+            p.y,
+            j % 13 === 0 ? 23 : 3,
+            "#ffbf47",
+            0.63 + 0.34 * sin(j + age * 3),
+          );
+      }
+    }
+    if (z > 67 && !s.profile.reduce && Math.random() < 0.45)
+      puff(x + sin(age * 5) * 15, z + cos(age) * 15, 3);
+    if (s.storm) {
+      fx.fillStyle = "#be864750";
+      fx.fillRect(0, 0, w, h);
+    }
     for (let i = dust.length - 1; i >= 0; i--) {
       const p = dust[i];
       p.life -= dt * 0.84;
@@ -295,7 +416,7 @@ export function createWorld(
           (focal * p.size * (1.42 - p.life)) /
             max(2, Math.hypot(dx - p.x, dz - p.z)),
         );
-        fx.globalAlpha = p.life * 0.65;
+        fx.globalAlpha = p.life * (p.size > 6 ? 0.34 : 0.6);
         fx.drawImage(sprite, point.x - r, point.y - r, 2 * r, 2 * r);
       }
     }
@@ -332,7 +453,7 @@ export function createWorld(
             );
         }
     }
-    if (s.shock > 0) {
+    if (s.shock > 0 && !s.profile.reduce) {
       const t = 1 - s.shock / 0.58;
       fx.strokeStyle = "rgba(170,240,255," + (1 - t) + ")";
       fx.lineWidth = 2.5;
@@ -353,7 +474,7 @@ export function createWorld(
       }
     }
     if (beast && s.riding) {
-      const p = project(beast.x, height(beast.x, beast.z) + 4, beast.z);
+      const p = project(beast.x, worm[0].position.y, beast.z);
       if (p.ok) {
         fx.strokeStyle = "#ffc19c";
         fx.lineWidth = 1.5;
@@ -396,7 +517,13 @@ export function createWorld(
         fx.restore();
       }
     }
-    if (s.flash > 0) {
+    if (!low) {
+      fx.globalAlpha = 0.054;
+      fx.fillStyle = grain;
+      fx.fillRect(0, 0, w, h);
+      fx.globalAlpha = 1;
+    }
+    if (s.flash > 0 && !s.profile.reduce) {
       fx.fillStyle = "rgba(185,56,14," + s.flash * 0.6 + ")";
       fx.fillRect(0, 0, w, h);
     }
@@ -410,7 +537,7 @@ export function createWorld(
     center: () => {
       orbit = pitch = 0;
     },
-    focus: (b: boolean) => (look = b),
+
     dispose() {
       window.removeEventListener("resize", resize);
       geometries.forEach((g) => g.dispose());

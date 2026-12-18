@@ -1,5 +1,6 @@
 import * as T from "three";
-import { height, rocks, veins } from "./sim";
+import { rigs } from "./progress";
+import { height, rocks as stones, veins as seams } from "./sim";
 const { sin, cos, PI, sqrt, abs, max, min } = Math;
 let seed = 1234;
 function rand() {
@@ -140,15 +141,15 @@ const iron = 0x514945,
   rust = 0xa26337,
   black = 0x2c2a29,
   bulb = 0xffb257;
-export function terrain() {
+export function terrain(veins = seams, rocks = stones, area = 0) {
   const m = new Shape();
   // Dense mesh under the tires, longer triangles on the horizon
-  for (let z = -100; z < 420; z += 4)
-    for (let x = -272; x < 272; x += 4) {
+  for (let z = -100; z < 630; z += 6)
+    for (let x = -408; x < 408; x += 6) {
       const a: V = [x, height(x, z), z],
-        b: V = [x, height(x, z + 4), z + 4],
-        c: V = [x + 4, height(x + 4, z + 4), z + 4],
-        d: V = [x + 4, height(x + 4, z), z];
+        b: V = [x, height(x, z + 6), z + 6],
+        c: V = [x + 6, height(x + 6, z + 6), z + 6],
+        d: V = [x + 6, height(x + 6, z), z];
       const start = m.c.length;
       m.face(a, b, c, d, 0xffffff, 1, 9);
       for (const [i, [u, _, v]] of [a, b, c, d].entries()) {
@@ -170,7 +171,7 @@ export function terrain() {
           ...rocks.map(([rx, rz, r]) =>
             min(
               1,
-              (r * 1.37 - Math.hypot(u - rx - r * 0.5, v - rz - r * 0.22)) /
+              (r * 1.55 - Math.hypot(u - rx - r * 0.85, v - rz - r * 0.22)) /
                 (r * 0.66),
             ),
           ),
@@ -186,7 +187,18 @@ export function terrain() {
         const clr = court
           ? [114, 104, 92]
           : [234 - 14 * ore, 207 - 94 * ore, 172 - 133 * ore];
-        for (let k = 0; k < 3; k++) m.c[start + i * 3 + k] = clr[k] * light;
+        for (let k = 0; k < 3; k++)
+          m.c[start + i * 3 + k] =
+            clr[k] *
+            light *
+            [
+              [1, 0.98, 0.91],
+              [1.07, 0.81, 0.64],
+              [0.88, 0.87, 0.87],
+              [0.7, 0.87, 1.15],
+              [1.04, 1.16, 1.38],
+              [0.91, 0.77, 0.79],
+            ][area][k];
       }
     }
   return m;
@@ -293,7 +305,9 @@ export function castle() {
       b(s * 19, 10, z, 6, 1.2, 10, black);
       for (let k = 0; k < 3; k++)
         b(s * 16.3, 10.6 + k * 0.45, z, 0.11, 0.13, 10, rust);
-      b(s * 18, 14, z + 0.5, 0.45, 7, 3, 0xa44426);
+      b(s * 18, 14, z + 0.5, 0.28, 15, 3, 0x942815);
+      b(s * 18, 10, z + 0.5, 0.31, 0.42, 3, 0xe3b467);
+      b(s * 18, 13, z + 0.5, 0.32, 4, 0.18, 0xe3b467);
       for (let k = 0; k < 3; k++)
         b(s * (16 + k * 0.5), 1, 14 + j * 8, 2.3, 2 + k * 0.55, 3, 0x857157);
     }
@@ -332,7 +346,7 @@ export function castle() {
   }
   return m;
 }
-export function valley() {
+export function valley(rocks = stones) {
   const m = new Shape();
   function crag(x: number, z: number, r: number, h: number) {
     const y = height(x, z) - 1;
@@ -380,11 +394,11 @@ export function valley() {
   rocks.forEach(([x, z, r]) => crag(x, z, r, r * 0.79));
   for (let i = 0; i < 44; i++) {
     const a = (i * PI) / 22;
-    crag(364 * cos(a), 180 + 350 * sin(a), 38 + rand() * 39, 12 + rand() * 45);
+    crag(484 * cos(a), 245 + 466 * sin(a), 38 + rand() * 39, 12 + rand() * 45);
   }
   for (let i = 0; i < 920; i++) {
-    const x = rand() * 510 - 255,
-      z = rand() * 462 - 67,
+    const x = rand() * 730 - 365,
+      z = rand() * 644 - 67,
       r = 0.1 + rand() ** 4 * 0.94;
     if (abs(x) < 23 && z < 65) continue;
     m.box(
@@ -415,11 +429,11 @@ export function mine() {
   }
   return m;
 }
-export function vehicle() {
+export function vehicle(index = 0) {
   const m = new Shape(),
     b = m.box.bind(m),
     r = m.ring.bind(m);
-  const paint = 0xd0ad76,
+  const paint = rigs[index].color,
     steel = 0x746e67;
   for (let j = 0; j < 8; j++) {
     b(-1.4 + 0.36 * j, 3.05, -1.84, 0.24, 0.15, 1.36, steel);
@@ -494,6 +508,24 @@ export function vehicle() {
   r(1, 3.6, 1.81, 0.26, 0.26, 2.39, steel);
   for (let j = 0; j < 5; j++)
     r(1, 3.6, 2.51 + j * 0.13, 0.34, 0.34, 0.08, iron);
+  for (const side of [-1, 1]) {
+    if (index === 1)
+      b(side * 1.78, 3.28, -2.4, 0.14, 1.5, 1.58, paint, 1, 0.4 * side);
+    if (index === 2) r(side * 1.8, 2.72, -0.8, 0.55, 0.55, 3.32, paint, 2, 14);
+    if (index === 3)
+      for (let j = 0; j < 6; j++)
+        b(
+          side * 1.73,
+          2.58,
+          -2.56 + j * 0.52,
+          0.6,
+          0.7,
+          0.18,
+          paint,
+          1,
+          0.32 * side,
+        );
+  }
   return m;
 }
 export function pilot() {

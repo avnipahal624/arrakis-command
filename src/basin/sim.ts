@@ -1,21 +1,30 @@
-import { append, check, type Entry } from "../ledger";
+import { defaults, stats, regions, type Profile } from "./progress";
+import { append, inspect, type Entry } from "../ledger";
 export type Point = { x: number; z: number };
 export const dock = { x: 0, z: 32, name: "Castle depot" };
 export const veins = [
-  { x: 0, z: 168, name: "Ember Flats", yield: 20, risk: 1 },
-  { x: -136, z: 224, name: "Silt Valley", yield: 25, risk: 0.68 },
-  { x: 144, z: 288, name: "Crown Ridge", yield: 40, risk: 1.45 },
+  { x: 0, z: 248, name: "Ember Flats", yield: 20, risk: 1 },
+  { x: -200, z: 336, name: "Silt Valley", yield: 25, risk: 0.68 },
+  { x: 216, z: 424, name: "Crown Ridge", yield: 40, risk: 1.45 },
 ];
 export const rocks = [
   [-44, 115, 18],
   [53, 140, 24],
   [-78, 170, 16],
   [91, 200, 26],
-  [-24, 236, 31],
+  [65, 245, 22],
+  [-48, 263, 20],
+  [-195, 236, 25],
+  [142, 330, 26],
+  [-82, 390, 32],
+  [260, 290, 34],
+  [10, 438, 37],
+  [-266, 408, 26],
+  [300, 456, 22],
   [-162, 133, 26],
   [177, 112, 32],
   [30, 304, 24],
-  [-134, 317, 35],
+  [-125, 317, 29],
   [214, 255, 28],
   [-210, 230, 32],
   [-203, 56, 32],
@@ -40,14 +49,49 @@ export function height(x: number, z: number) {
       1.3 * Math.cos(0.084 * z - 0.028 * x))
   );
 }
-export function blocked(x: number, z: number, pad = 0) {
-  if (z < -60 || z > 370 || Math.abs(x) > 235) return true;
+export function layout(area: number) {
+  const extra =
+    area === 3
+      ? [
+          [0, 186, 18],
+          [-170, 276, 24],
+          [64, 369, 25],
+          [180, 260, 29],
+          [-30, 338, 32],
+          [98, 104, 17],
+        ]
+      : [];
+  const fields = veins.map((v, i) => ({
+    ...v,
+    x: v.x + (area ? [0, 16, -16, 8, -8, 24][area] * (i === 1 ? -1 : 1) : 0),
+    z: v.z + (area ? 8 * ((i + area) % 4) : 0),
+  }));
+  const barriers = rocks
+    .concat(extra)
+    .map(([x, z, r], i) => [
+      x + (area ? 8 * Math.round(Math.sin(area + i)) : 0),
+      z,
+      r,
+    ])
+    .filter(
+      ([x, z, r]) => !fields.some((v) => Math.hypot(v.x - x, v.z - z) < r + 22),
+    );
+  return { fields, barriers };
+}
+export function blocked(x: number, z: number, pad = 0, barriers = rocks) {
+  if (z < -60 || z > 555 || Math.abs(x) > 350) return true;
   if (z < 68 && z >= -6 && Math.abs(x) > (z < 12 || z > 51 ? 12 : 21) - pad)
     return true;
-  return rocks.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + pad);
+  return barriers.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + pad);
 }
 // A* on an eight metre lattice. Extra cost represents predicted exposure to the moving worm.
-export function route(start: Point, end: Point, threat?: Point) {
+export function route(
+  start: Point,
+  end: Point,
+  threat?: Point,
+  barriers = rocks,
+  risk?: (p: Point) => number,
+) {
   const cell = (p: Point) => ({
     x: Math.round(p.x / 8) * 8,
     z: Math.round(p.z / 8) * 8,
@@ -76,12 +120,17 @@ export function route(start: Point, end: Point, threat?: Point) {
       for (let dz = -8; dz <= 8; dz += 8) {
         if (!dx && !dz) continue;
         const b = { x: p.x + dx, z: p.z + dz };
-        if (blocked(b.x, b.z, 5) || blocked(p.x + dx / 2, p.z + dz / 2, 4))
+        if (
+          blocked(b.x, b.z, 5, barriers) ||
+          blocked(p.x + dx / 2, p.z + dz / 2, 4, barriers)
+        )
           continue;
         const g =
           cost.get(id(p))! +
           Math.hypot(dx, dz) *
-            (1 + (threat ? Math.max(0, 1 - dist(b, threat) / 65) * 10 : 0));
+            (1 +
+              (risk ? risk(b) * 2.6 : 0) +
+              (threat ? Math.max(0, 1 - dist(b, threat) / 65) * 10 : 0));
         if (g >= (cost.get(id(b)) ?? Infinity)) continue;
         if (!cost.has(id(b))) q.push(b);
         cost.set(id(b), g);
@@ -99,9 +148,21 @@ export function length(p: Point, path: Point[]) {
   return d;
 }
 export type Panel =
-  "play" | "map" | "pause" | "audit" | "won" | "lost" | "log" | "help";
+  | "play"
+  | "map"
+  | "pause"
+  | "audit"
+  | "won"
+  | "lost"
+  | "log"
+  | "help"
+  | "sensor"
+  | "replay"
+  | "settings";
 export type Worm = Point & { hp: number; heading: number; age: number };
+let nextRun = 0;
 export class Run3D {
+  uid = ++nextRun;
   x = 0;
   z = -34;
   yaw = 0;
@@ -144,11 +205,284 @@ export class Run3D {
   detected = false;
   lost = "";
   cue = (kind: string) => {};
-  constructor() {
-    this.log("Dispatch", "Windward Gate · 3 harvesters ready");
+  profile: Profile;
+  config: ReturnType<typeof stats>;
+  fields: typeof veins;
+  barriers: number[][];
+  radio = "";
+  radioTime = 0;
+  voice = (msg: string) => {};
+  ticks = 0;
+  digs = 0;
+  storm = 0;
+  nextStorm = 0;
+  scanTime = 0;
+  scans: Point[] = [];
+  explored: Point[] = [];
+  caught = 0;
+  diverted = 0;
+  verified = false;
+  hint = false;
+  alert = "";
+  sensorSeen = false;
+  expected = 0;
+  reported = 0;
+  hit = 0;
+  miss = 0;
+  pending = 0;
+  lastFrame = 0;
+  frames: (Point & {
+    t: number;
+    cargo: number;
+    bank: number;
+    water: number;
+    msg: string;
+    tip: string;
+    yaw: number;
+    worm: Point | null;
+  })[] = [];
+  policy: "fast" | "safe" = "fast";
+  random: () => number;
+  threshold = 65;
+  constructor(p = defaults(), random = Math.random) {
+    this.random = random;
+    this.profile = { ...p };
+    this.config = stats(p);
+    const zone = layout(p.area);
+    this.fields = zone.fields;
+    this.barriers = zone.barriers;
+    this.water = this.config.tank;
+    this.thumpers = this.config.lures;
+    this.nextStorm = 6 + Math.floor(random() * 7);
+    this.threshold = 61 + 8 * random();
+    this.log("Dispatch", regions[p.area][0] + " · Alpha ready");
+    this.capture("Gate approach");
+  }
+  get callsign() {
+    return ["Alpha", "Beta", "Gamma", "Gamma"][3 - this.fleet] || "Gamma";
+  }
+  get cap() {
+    return this.config.cap;
+  }
+  get digTime() {
+    return this.profile.rig === 2 ? 1.75 : 2.25;
+  }
+  get interval() {
+    return 26 / this.config.water;
+  }
+  get heatFactor() {
+    return this.config.noise * (this.profile.area === 1 ? 1.67 : 1);
+  }
+  get seismic() {
+    return this.heat >= 61 || !!this.worm;
+  }
+  get radius() {
+    return 75 * this.config.range;
+  }
+  get lead() {
+    return 2 + this.config.precision * 0.7;
+  }
+  get ledger() {
+    return inspect(this.panel === "audit" ? this.review : this.records);
+  }
+  get speedLimit() {
+    return this.config.speed;
+  }
+  capture(msg = "", tip = "") {
+    this.lastFrame = this.age;
+    this.frames.push({
+      x: this.x,
+      z: this.z,
+      t: 300 - this.time,
+      cargo: this.cargo,
+      bank: this.bank,
+      water: Math.ceil(this.water),
+      msg,
+      tip,
+      yaw: this.yaw,
+      worm: this.worm ? { x: this.worm.x, z: this.worm.z } : null,
+    });
+  }
+  call(msg: string) {
+    this.radio = msg;
+    this.radioTime = this.age + 4;
+    this.voice(msg);
+  }
+  actionStep() {
+    this.ticks++;
+    if (this.storm > 0) this.storm--;
+    if (this.ticks >= this.nextStorm && this.z > 75) {
+      this.storm = this.profile.area === 5 ? 5 : 3;
+      this.nextStorm =
+        this.ticks +
+        (this.profile.area === 5 ? 8 : 17) +
+        Math.floor(this.random() * 7);
+      this.call("Sandstorm. Heat readings are down.");
+      this.capture("Storm front");
+    }
+    if (!this.explored.length || dist(this, this.explored.at(-1)!) > 18)
+      this.explored.push({ x: this.x, z: this.z });
+  }
+  known(p: Point) {
+    return (
+      p.z <= 72 ||
+      dist(this, p) < 40 ||
+      this.explored.some((a) => dist(a, p) < 42) ||
+      this.scans.some((a) => dist(a, p) < this.radius)
+    );
+  }
+  scan() {
+    if (this.scanTime > 0 || !this.riding) return;
+    this.scans.push({ x: this.x, z: this.z });
+    this.scanTime = 6;
+    this.actionStep();
+    this.log("Scan", "Scanned " + Math.round(this.radius) + " m");
+    this.call("Terrain sweep complete.");
+  }
+  get boost() {
+    return this.config.precision + (this.scanTime > 0 ? 2 : 0);
+  }
+  predict(i = this.field, heat = this.heat, safe = this.safe) {
+    const f = this.fields[i];
+    if (!f) return null;
+    const rate = 10 * f.risk * this.heatFactor;
+    const digs = Math.min(
+      2,
+      Math.ceil(Math.min(this.cap - this.cargo, this.stocks[i]) / f.yield),
+    );
+    const progress = this.mining && this.field === i ? this.drill : 0;
+    const span = Math.max(0, digs * this.digTime - progress);
+    const after = Math.min(
+      100,
+      Math.max(0, heat - 20 * Math.min(safe, span)) +
+        Math.max(0, span - safe) * rate,
+    );
+    const seconds =
+      safe + Math.max(0, 65 - Math.max(0, heat - safe * 20)) / rate;
+    let matches = 0;
+    for (let j = -10; j <= 10; j++) {
+      const offset =
+        (j / 10) * (4 + Math.max(0, 9 - this.boost * 1.5 - this.digs * 0.35));
+      if (Math.abs(offset / rate) <= 1.1) matches++;
+    }
+    return {
+      seconds,
+      digs,
+      risk: Math.round(after),
+      confidence: Math.round((matches / 21) * 100),
+      steps: Math.max(1, Math.ceil((seconds + progress) / this.digTime)),
+    };
+  }
+  assess() {
+    if (this.worm || !this.mining || this.pending) return;
+    const p = this.predict();
+    if (p && p.seconds <= this.lead) {
+      this.pending = this.age + p.seconds + 1.1;
+      this.capture("Warning · " + p.confidence + "%");
+      this.call("Tremors rising, Commander.");
+    }
+  }
+  sensor(trust: boolean) {
+    if (this.panel !== "sensor") return;
+    const correct = trust === Math.abs(this.reported - this.expected) <= 4;
+    if (correct) this.caught++;
+    else this.time = Math.max(0, this.time - 12);
+    this.log(
+      "Sensor",
+      correct
+        ? "Reading classified correctly"
+        : "Bad reading decision · 12 s lost",
+    );
+    this.say(correct ? "Sensor check passed" : "Sensor check failed · −12 s");
+    this.capture(
+      this.message,
+      correct ? "" : "Compare the reading with the reference range.",
+    );
+    this.call(this.message);
+    this.open("play");
+    if (!this.time) this.lose("The storm reached the gate.");
+  }
+  exposure(p: Point) {
+    if (p.z < 70) return 0;
+    const wave = Math.max(0, 1 - Math.hypot(p.x - 1, p.z - 148) / 43);
+    const ridge = Math.max(0, 1 - Math.hypot(p.x + 123, p.z - 218) / 49);
+    const worm = this.worm ? Math.max(0, 1 - dist(p, this.worm) / 89) : 0;
+    return Math.min(
+      1,
+      Math.max(
+        0.85 * wave,
+        0.74 * ridge,
+        worm,
+        ...this.fields.map(
+          (v) => Math.max(0, 1 - dist(v, p) / 54) * v.risk * 0.45,
+        ),
+      ) * this.heatFactor,
+    );
+  }
+  pathFor(dest: Point, safe = false, from: Point = this) {
+    return route(
+      from,
+      dest,
+      safe ? (this.worm ?? undefined) : undefined,
+      this.barriers,
+      safe ? (p) => this.exposure(p) : undefined,
+    );
+  }
+  option(i: number, safe = false) {
+    const destination = i < 0 ? dock : this.fields[i];
+    const path = this.pathFor(destination, safe),
+      back = i < 0 ? [] : this.pathFor(dock, safe, destination);
+    const metres = length(this, path),
+      trip = metres + length(destination, back);
+    const load =
+      i < 0 ? this.cargo : Math.min(this.cap - this.cargo, this.stocks[i]);
+    const digs = i < 0 ? 0 : Math.ceil(load / this.fields[i].yield);
+    const cost = Math.ceil(trip / this.interval + 2 * digs + (i >= 0 ? 3 : 0));
+    const seconds = Math.ceil(trip / this.speedLimit + digs * this.digTime + 5);
+    const exposure = path.reduce((n, p) => n + this.exposure(p), 0);
+    const valid =
+      !!path.length &&
+      (i < 0 || (!!back.length && load > 0)) &&
+      cost <= this.water &&
+      seconds <= this.time;
+    return {
+      i,
+      safe,
+      path,
+      metres,
+      load,
+      digs,
+      cost,
+      seconds,
+      exposure,
+      valid,
+      score:
+        valid && i >= 0
+          ? load / (cost + exposure * 0.43 + this.fields[i].risk * 5)
+          : -1,
+    };
+  }
+  advice() {
+    const plans = this.fields.flatMap((_, i) => [
+      this.option(i),
+      this.option(i, true),
+    ]);
+    return plans.filter((a) => a.valid).sort((a, b) => b.score - a.score)[0];
+  }
+  get homeBudget() {
+    const path = this.pathFor(dock, this.policy === "safe"),
+      d = length(this, path);
+    const secs = Math.ceil(d / this.speedLimit + 4),
+      reserve = Math.ceil(d / this.interval) + (this.worm ? 3 : 0);
+    const actions = Math.floor(
+      Math.min((this.time - secs) / this.digTime, (this.water - reserve) / 2),
+    );
+    return { actions, secs, reserve, path };
   }
   get field() {
-    return veins.findIndex((v, i) => dist(v, this) < 17 && this.stocks[i] > 0);
+    return this.fields.findIndex(
+      (v, i) => dist(v, this) < 17 && this.stocks[i] > 0,
+    );
   }
   get near() {
     return dist(this, dock) < 12;
@@ -158,17 +492,16 @@ export class Run3D {
       ? { ...this.car, name: "Harvester" }
       : this.selected === -1
         ? dock
-        : veins[this.selected];
+        : this.fields[this.selected];
   }
   get eta() {
     if (!this.worm) return Infinity;
     return Math.max(0, (dist(this, this.worm) - 8) / this.pursuit);
   }
   get forecast() {
-    if (this.field < 0 || this.worm || this.cargo === 100) return Infinity;
-    return (
-      this.safe + Math.max(0, 65 - this.heat) / (24 * veins[this.field].risk)
-    );
+    return this.worm || this.cargo === this.cap
+      ? Infinity
+      : (this.predict()?.seconds ?? Infinity);
   }
   get pursuit() {
     return 8.4 + this.heat * 0.028;
@@ -177,18 +510,18 @@ export class Run3D {
     if (!this.riding) return dist(this, this.car) < 7 ? "Board harvester" : "";
     if (this.cargo && this.near) return "Unload spice";
     if (this.mining) return "Stop drill";
-    if (this.field >= 0 && this.cargo < 100) return "Mine spice";
+    if (this.field >= 0 && this.cargo < this.cap) return "Mine spice";
     return "Exit vehicle";
   }
   log(kind: string, msg: string) {
     append(this.records, Math.floor((300 - this.time) * 1000), kind, msg, {
-      mission: "Windward",
+      mission: regions[this.profile.area][0],
       seed: 1,
       water: Math.ceil(this.water),
       cargo: this.cargo,
       delivered: this.bank,
       fleet: this.fleet,
-      gear: "Sonic lance",
+      gear: this.config.name,
     });
   }
   say(s: string, t = 3) {
@@ -206,7 +539,10 @@ export class Run3D {
     this.replan = 0;
   }
   plan() {
-    this.path = route(this, this.destination, this.worm ?? undefined);
+    this.path = this.pathFor(
+      this.destination,
+      this.policy === "safe" && this.riding,
+    );
     this.replan = 1.5;
   }
   pilot() {
@@ -239,9 +575,11 @@ export class Run3D {
         auto: false,
         speed: 0,
       });
-      this.log("Board", "Pilot aboard");
+      this.log("Board", this.callsign + " online");
+      this.call(this.callsign + " online. Watch the storm clock.");
+      this.capture("Boarded " + this.callsign);
       this.cue("board");
-      if (this.selected < 0 && !this.cargo) this.choose(this.best());
+      if (!this.cargo) this.choose(this.best());
       return;
     }
     if (this.near && this.cargo) {
@@ -250,11 +588,14 @@ export class Run3D {
     }
     if (this.mining) {
       this.mining = false;
+      this.drill = 0;
       return;
     }
-    if (this.field >= 0 && this.cargo < 100) {
+    if (this.field >= 0 && this.cargo < this.cap) {
       this.auto = false;
       this.mining = true;
+      this.call("Drill engaged. Watch vibration.");
+      this.capture("Mining " + this.fields[this.field].name);
       this.drill = 0;
       this.speed = 0;
       this.cue("drill");
@@ -270,6 +611,7 @@ export class Run3D {
           this.x + s * 3.4 * Math.cos(this.yaw),
           this.z - s * 3.4 * Math.sin(this.yaw),
           0.5,
+          this.barriers,
         ),
     );
     if (!side) {
@@ -284,20 +626,7 @@ export class Run3D {
     this.z -= side * 3.4 * Math.sin(this.yaw);
   }
   best() {
-    let k = 0,
-      top = -1;
-    veins.forEach((v, i) => {
-      const n = Math.min(100, this.stocks[i]),
-        d =
-          length(this, route(this, v, this.worm ?? undefined)) +
-          length(v, route(v, dock));
-      const score = n / (d / 15 + Math.ceil(n / v.yield) * 2 + v.risk * 5);
-      if (score > top) {
-        top = score;
-        k = i;
-      }
-    });
-    return k;
+    return this.advice()?.i ?? -1;
   }
   attack() {
     if (!this.riding || this.cool > 0) return;
@@ -310,9 +639,12 @@ export class Run3D {
     this.shock = 0.58;
     this.worm.hp--;
     this.cue("pulse");
+    this.actionStep();
     this.log("Pulse", "Sonic strike · −1 water");
     if (!this.worm.hp) {
       this.repelled++;
+      this.capture("Worm repelled");
+      this.call("Contact lost. Sand is clear.");
       this.safe = 16;
       this.heat = 0;
       this.worm = null;
@@ -325,6 +657,8 @@ export class Run3D {
     if (!this.riding || !this.thumpers || this.z < 75) return;
     this.decoy = { x: this.x, z: this.z, ttl: 12 };
     this.thumpers--;
+    this.actionStep();
+    this.call("Thumper deployed. Drive away now.");
     this.cue("board");
     this.say("Thumper active · leave the strike zone");
     this.log("Decoy", "Thumper deployed");
@@ -333,25 +667,61 @@ export class Run3D {
     this.auto = false;
     this.speed = 0;
     this.mining = false;
+    if (inspect(this.records).broken) {
+      this.lose("Delivery blocked by an invalid ledger.");
+      return;
+    }
     this.log("Weighbridge", this.cargo + " spice measured");
-    if (!this.detected) {
-      this.review = this.records.map((e) => ({ ...e }));
-      this.review.at(-1)!.message = this.cargo + 60 + " spice measured";
-      // Untrusted scale display is never used as the authoritative cargo count.
-      if (check(this.review).broken) {
-        this.open("audit");
-        this.cue("alarm");
-      } else this.accept();
-    } else this.accept();
+    if (!this.detected || this.profile.area === 4) {
+      this.review = this.records.map((e) => ({
+        ...e,
+        meta: e.meta && { ...e.meta },
+      }));
+      const choices = this.review
+        .slice(-8)
+        .filter((e) =>
+          ["Move", "Water", "Weighbridge", "Extract", "Pulse"].includes(e.kind),
+        );
+      const target = choices[Math.floor(this.random() * choices.length)];
+      if (target.kind === "Move") target.meta!.water += 4;
+      else if (target.kind === "Water")
+        target.message = target.meta!.water + 2 + " remaining";
+      else if (target.kind === "Weighbridge")
+        target.message = this.cargo + 60 + " spice measured";
+      else target.meta!.delivered += 1000;
+      this.alert = "";
+      this.hint = false;
+      this.verified = false;
+      this.open("audit");
+      this.cue("alarm");
+      this.call("Manifest mismatch. Inspect the chain.");
+    } else if (inspect(this.records).broken)
+      this.lose("Unverified records. Delivery frozen.");
+    else this.accept();
+  }
+  verify() {
+    if (this.panel !== "audit" || this.verified) return;
+    this.alert = "";
+    this.verified = true;
+    if (this.profile.crew !== 4) this.time = Math.max(0, this.time - 5);
+    if (!this.time) this.lose("The storm reached the gate.");
   }
   audit(index: number) {
     if (this.panel !== "audit") return;
-    if (check(this.review).broken !== index) {
-      this.say("That entry is intact. Match the scale to your cargo.", 4);
+    if (this.ledger.broken !== index) {
+      this.time = Math.max(0, this.time - 10);
+      this.alert = "Intact record. Lost 10 s. Inspect both hashes.";
+      this.capture(
+        "Incorrect rejection",
+        "Check the stored hash against the recomputed one.",
+      );
+      if (!this.time) this.lose("The storm reached the gate.");
       return;
     }
+    this.caught++;
     this.detected = true;
-    this.log("Security", "Forged weight rejected · original reading restored");
+    this.capture("Forgery rejected · #" + index);
+    this.log("Security", "Rejected forged record #" + index);
     this.open("play");
     this.accept();
   }
@@ -361,11 +731,14 @@ export class Run3D {
       "Delivered " + this.cargo + " spice · " + this.bank + " / 200 banked",
       4,
     );
+    this.capture("Delivered " + this.cargo + " spice");
+    this.call("Depot confirms " + this.bank + " spice delivered.");
     this.cargo = 0;
     this.log("Delivery", this.bank + " spice banked in total");
     this.heat = 0;
     this.cue("clear");
     if (this.bank >= 200) {
+      this.capture("Rescue complete");
       this.open("won");
       return;
     }
@@ -373,6 +746,12 @@ export class Run3D {
     this.yaw = 0;
   }
   lose(s: string) {
+    this.capture(
+      s,
+      this.water <= 0
+        ? "Budget water for the full return leg."
+        : "Use the return deadline on the HUD.",
+    );
     this.lost = s;
     this.open("lost");
     this.cue("alarm");
@@ -380,6 +759,32 @@ export class Run3D {
   tick(dt: number) {
     if (this.panel !== "play") return;
     this.age += dt;
+    this.scanTime = Math.max(0, this.scanTime - dt);
+    if (this.started && this.age - this.lastFrame > 0.8) this.capture();
+    if (this.pending && this.age > this.pending) {
+      this.pending = 0;
+      this.miss++;
+      this.capture("Warning expired");
+    }
+    if (
+      this.started &&
+      this.riding &&
+      this.z > 140 &&
+      !this.sensorSeen &&
+      !this.worm
+    ) {
+      this.sensorSeen = true;
+      this.expected = Math.round(this.heat);
+      this.reported =
+        this.random() < 0.22
+          ? this.expected
+          : Math.min(100, this.expected + 35);
+      this.open("sensor");
+      this.call("Sensor conflict. Cross-check the reference.");
+      return;
+    }
+    this.assess();
+
     if (this.started) {
       this.time = Math.max(0, this.time - dt);
       if (!this.time) return this.lose("The storm reached the gate.");
@@ -390,7 +795,7 @@ export class Run3D {
     if (this.decoy && (this.decoy.ttl -= dt) <= 0) this.decoy = null;
     let turn = Number(this.keys.has("d")) - Number(this.keys.has("a")),
       drive = Number(this.keys.has("w")) - Number(this.keys.has("s"));
-    const max = this.riding ? 23 : 7.8;
+    const max = this.riding ? this.speedLimit : 7.8;
     if (drive || turn || this.keys.has(" ")) {
       this.auto = false;
       this.mining = false;
@@ -424,7 +829,7 @@ export class Run3D {
       x = this.x + Math.sin(this.yaw) * d,
       z = this.z + Math.cos(this.yaw) * d;
     if (
-      !blocked(x, z, this.riding ? 2 : 0.45) &&
+      !blocked(x, z, this.riding ? 2 : 0.45, this.barriers) &&
       (this.riding ||
         dist({ x, z }, this.car) > 3.1 ||
         dist({ x, z }, this.car) > dist(this, this.car))
@@ -433,11 +838,14 @@ export class Run3D {
       this.z = z;
       this.walk += d;
       if (this.riding) {
-        this.water = Math.max(0, this.water - Math.abs(d) / 15);
+        this.water = Math.max(0, this.water - Math.abs(d) / this.interval);
         this.odometer += Math.abs(d);
-        if (this.odometer >= 15) {
-          this.odometer -= 15;
-          this.log("Move", "15 m · −1 water");
+        if (this.odometer >= this.interval) {
+          this.odometer -= this.interval;
+          this.actionStep();
+          this.log("Move", Math.round(this.interval) + " m · −1 water");
+          if (this.ticks % 3 === 0)
+            this.log("Water", Math.ceil(this.water) + " remaining");
         }
       }
     } else if (Math.abs(this.speed) > 0.15) {
@@ -452,18 +860,25 @@ export class Run3D {
     const f = this.field;
     if (this.mining && f >= 0) {
       this.drill += dt;
-      if (this.drill >= 1.65) {
-        this.drill -= 1.65;
-        const n = Math.min(veins[f].yield, 100 - this.cargo, this.stocks[f]);
+      if (this.drill >= this.digTime) {
+        this.drill -= this.digTime;
+        const n = Math.min(
+          this.fields[f].yield,
+          this.cap - this.cargo,
+          this.stocks[f],
+        );
         this.cargo += n;
         this.stocks[f] -= n;
         this.water = Math.max(0, this.water - 2);
+        this.digs++;
+        this.actionStep();
         this.log("Extract", "+" + n + " spice · −2 water");
         this.cue("drill");
-        if (this.cargo === 100 || !this.stocks[f]) {
+        if (this.cargo === this.cap || !this.stocks[f]) {
           this.mining = false;
           this.choose(-1);
           this.say("Load secured · R to return to the castle", 3);
+          if (!this.worm) this.call("Load secured. Return to the depot.");
         }
       }
     }
@@ -479,9 +894,9 @@ export class Run3D {
           (this.safe
             ? -20
             : this.mining
-              ? 24 * veins[f].risk
+              ? 10 * this.fields[f].risk * this.heatFactor
               : this.riding && Math.abs(this.speed) > 1
-                ? 2.4
+                ? (0.78 + this.exposure(this) * 0.82) * this.heatFactor
                 : -3),
       0,
       100,
@@ -494,7 +909,7 @@ export class Run3D {
       dist(this, this.worm) <= 105
     )
       this.attack();
-    if (!this.worm && this.heat >= 65) {
+    if (!this.worm && this.heat >= this.threshold) {
       this.worm = {
         x: this.x + (this.x > 0 ? -48 : 48),
         z: this.z + 69,
@@ -503,6 +918,18 @@ export class Run3D {
         heading: 0,
       };
       this.cue("alarm");
+      if (this.pending) {
+        this.hit++;
+        this.pending = 0;
+      }
+      this.threshold = 61 + this.random() * 8;
+      this.capture(
+        "Worm sign",
+        this.thumpers > 0
+          ? "A thumper and a 14 m retreat could save up to three water."
+          : "Hold F for three pulses before contact.",
+      );
+      this.call("Worm sign. Hold fire control or divert it.");
       this.log("Seismic", "Surface rupture predicted");
       this.strike = 0;
     }
@@ -519,12 +946,23 @@ export class Run3D {
       this.worm = null;
       this.safe = 14;
       this.heat = 0;
+      this.diverted++;
+      this.capture("Worm diverted");
       this.say("Worm diverted");
       this.log("Defense", "Diversion successful");
+      this.call("The worm took the bait.");
       return;
     }
     this.strike = dist(w, this) < 9 ? this.strike + dt : 0;
     if (this.strike >= 1.4) {
+      this.auto = false;
+      this.strike = 0;
+      this.drill = 0;
+      const lost = this.callsign;
+      this.capture(
+        lost + " lost",
+        "Fire three pulses or leave a thumper and retreat before contact.",
+      );
       this.fleet--;
       this.flash = 1;
       this.worm = null;
@@ -540,8 +978,9 @@ export class Run3D {
       this.safe = 8;
       this.choose(this.best());
       this.cue("alarm");
-      this.log("Loss", "Harvester and cargo lost");
-      this.say("Harvester lost · reserve vehicle deployed", 5);
+      this.log("Loss", lost + " and cargo lost");
+      this.say(lost + " lost · " + this.callsign + " ready", 5);
+      this.call(lost + " lost.");
       if (!this.fleet) this.lose("All three harvesters were lost.");
       else if (this.bank + this.stocks.reduce((a, b) => a + b, 0) < 200)
         this.lose("Insufficient spice remains in the basin.");

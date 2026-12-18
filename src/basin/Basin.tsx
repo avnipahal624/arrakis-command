@@ -1,231 +1,581 @@
-import { useEffect, useRef, useState } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Volume2,
   VolumeX,
   Pause,
-  Map as MapIcon,
-  BookOpen,
-  ShieldCheck,
-  Droplet,
-  Box,
-  Truck,
-  ChevronUp,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Play,
-  RotateCcw,
-  Home,
+  ChevronDown,
+  ChevronUp,
+  ArrowRight,
+  Map,
+  Truck,
+  Users,
+  Settings,
+  BookOpen,
 } from "lucide-react";
-import {
-  Run3D,
-  veins,
-  dock,
-  rocks,
-  dist,
-  bearing,
-  angle,
-  length,
-  route,
-  clamp,
-} from "./sim";
+import * as T from "three";
+import { Run3D, dist, angle, bearing, clamp } from "./sim";
+import { Shape, vehicle } from "./mesh";
+import { Raster, surface } from "./draw";
 import { createWorld } from "./world";
 import { audio } from "./sound";
-import { check } from "../ledger";
+import {
+  regions,
+  crew,
+  rigs,
+  level,
+  mods,
+  stats,
+  load,
+  reward,
+  award,
+  defaults,
+  saveKey,
+  type Profile,
+} from "./progress";
+import { Radar, Plans, Ledger, Replay, clock } from "./Intel";
 import "./basin.css";
-const time = (t: number) =>
-  Math.floor(Math.ceil(t) / 60) +
-  ":" +
-  String(Math.ceil(t) % 60).padStart(2, "0");
-function Guide() {
+
+type Prefs = { p: Profile; save: (partial: Partial<Profile>) => void };
+function Options({ p, save }: Prefs) {
   return (
-    <div className="instructions">
-      <p>
-        Deliver <b>200 spice</b> to Windward Gate before the storm. Each
-        harvester carries 100. The five-minute clock starts when you board.
-      </p>
-      <div>
-        <kbd>W S</kbd> Walk or drive <kbd>A D</kbd> Turn <kbd>Space</kbd> Brake
-      </div>
-      <div>
-        <kbd>E</kbd> Board, mine or exit <kbd>G</kbd> Follow route <kbd>R</kbd>{" "}
-        Return
-      </div>
-      <div>
-        <kbd>M</kbd> Choose field <kbd>F</kbd> Sonic pulse <kbd>T</kbd> Thumper
-      </div>
-      <p>
-        Drag to look around. Double-click to reset. Hold Q to face the worm.
-        Hold F to hit it three times within 105 m or drop a thumper and get 14 m
-        away. Each shot costs 1 water.
-      </p>
-      <p>
-        Drive through the gate to unload. Compare the scale against your cargo
-        and reject any altered entry. Press Esc to pause.
-      </p>
-    </div>
+    <>
+      <h2>Settings</h2>
+      {(
+        [
+          ["mute", "Mute all audio"],
+          ["voice", "Spoken radio"],
+          ["low", "Low resolution"],
+          ["reduce", "Reduced motion"],
+        ] as const
+      ).map(([key, label]) => (
+        <button
+          key={key}
+          aria-pressed={p[key]}
+          onClick={() => save({ [key]: !p[key] })}
+        >
+          {label}　{p[key] ? "On" : "Off"}
+        </button>
+      ))}
+      <p>Radio captions stay on. Speech uses your device’s available voices.</p>
+    </>
   );
 }
-function Radar({ s, large = false }: { s: Run3D; large?: boolean }) {
-  const path = large
-    ? route(s, s.destination, s.worm ?? undefined)
-    : s.auto
-      ? s.path
-      : [s.destination];
-  const w = s.worm;
+function Manual() {
   return (
-    <svg
-      className={large ? "atlas" : "wgradar"}
-      viewBox={large ? "-250 -384 500 464" : "-109 -109 218 218"}
-      aria-label="Route and worm tracker"
-    >
-      <g
-        transform={
-          large
-            ? ""
-            : `rotate(${(-s.yaw * 180) / Math.PI}) translate(${-s.x} ${s.z})`
-        }
-      >
-        <g stroke="#e6dfcd" opacity=".14" strokeWidth=".7">
-          {Array.from({ length: 13 }, (_, i) => (
-            <path
-              key={i}
-              d={`M${i * 40 - 240} -380 v480 M-240 ${i * 40 - 380} h480`}
-            />
+    <>
+      <small>Windward operations</small>
+      <h2>Field manual</h2>
+      <div className="keys">
+        {[
+          "WASD|Walk or drive",
+          "Drag|Look around",
+          "E|Board or drill",
+          "Space|Brake",
+          "M|Plan route",
+          "G|Follow or stop",
+          "X|Scan terrain",
+          "R|Return home",
+          "F|Hold to fire",
+          "T|Drop thumper",
+          "L|Ledger",
+          "Esc|Pause",
+        ].map((line) => {
+          const [k, v] = line.split("|");
+          return (
+            <div key={k}>
+              <kbd>{k}</kbd> {v}
+            </div>
+          );
+        })}
+      </div>
+      <p>
+        <b>01　Deliver 200 spice.</b> Boarding starts five minutes. Budget two
+        water per dig and keep enough to get home.
+      </p>
+      <p>
+        <b>02　Watch vibration.</b> Near 65% a worm can surface. Hit it three
+        times or drop a thumper and drive at least 14 m away.
+      </p>
+      <p>
+        <b>03　Protect the depot.</b> Compare tremors to the reference. When
+        unloading, reject the entry whose hashes disagree.
+      </p>
+    </>
+  );
+}
+function Turntable({ rig, still }: { rig: number; still: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const raster = new Raster(ref.current!),
+      scene = new T.Scene(),
+      cam = new T.PerspectiveCamera(35, 1.25, 0.1, 80);
+    raster.resize(560, 448);
+    cam.position.set(0, 5.7, 12.4);
+    cam.lookAt(0, 1.2, 0);
+    cam.updateMatrixWorld();
+    const mat = new T.MeshBasicMaterial({
+      map: surface(),
+      side: T.DoubleSide,
+      vertexColors: true,
+    });
+    const deck = new Shape();
+    deck.ring(0, -0.18, 0, 4.5, 4.5, 0.28, 0x333432, 1, 64);
+    deck.ring(0, -0.26, 0, 4.52, 4.52, 0.06, 0xe5a658, 1, 64);
+    const plate = new T.Mesh(deck.build(), mat),
+      car = new T.Mesh(vehicle(rig).build(), mat);
+    scene.add(plate, car);
+    let raf = 0,
+      prev = -100;
+    function draw(t: number) {
+      if (t - prev > 45) {
+        car.rotation.y = 2.45 + (still ? 0 : t * 0.00038);
+        raster.draw(scene, cam);
+        prev = t;
+      }
+      if (!still) raf = requestAnimationFrame(draw);
+    }
+    draw(0);
+    return () => {
+      cancelAnimationFrame(raf);
+      mat.map?.dispose();
+      mat.dispose();
+      plate.geometry.dispose();
+      car.geometry.dispose();
+    };
+  }, [rig, still]);
+  return (
+    <canvas
+      className="turntable"
+      ref={ref}
+      aria-label={rigs[rig].name + " on the rotating platform"}
+    />
+  );
+}
+function Hangar({ p, save }: Prefs) {
+  const [rig, pick] = useState(p.rig),
+    cfg = stats({ ...p, rig }),
+    price = p.owned.includes(rig) ? 0 : cfg.price;
+  return (
+    <>
+      <small>
+        Garage　/　{p.credits} credits　/　Level {level(p)}
+      </small>
+      <div className="hangar">
+        <div className="stack">
+          {rigs.map((r, i) => (
+            <button key={i} aria-pressed={rig === i} onClick={() => pick(i)}>
+              {r.name}{" "}
+              {i === p.rig
+                ? " ✓"
+                : level(p) < r.level
+                  ? " · Lv " + r.level
+                  : ""}
+            </button>
           ))}
-        </g>
-        <path
-          d="M-240 -60 H-16 V0 H-240 M240 -60 H16 V0 H240"
-          fill="#8e8574"
-          opacity=".62"
-        />
-        {rocks.map(([x, z, r]) => (
-          <circle key={x} cx={x} cy={-z} r={r} fill="#81766b" opacity=".65" />
-        ))}
-        {w && (
-          <g>
-            <circle cx={w.x} cy={-w.z} r="54" fill="#ff462c44" />
-            <circle cx={w.x} cy={-w.z} r="8" fill="#ff6244" />
-          </g>
-        )}
-        <polyline
-          fill="none"
-          stroke="#ffda91"
-          strokeDasharray={s.auto || large ? "" : "5 4"}
-          strokeWidth="2.5"
-          points={[s, ...path].map((p) => p.x + "," + -p.z).join(" ")}
-        />
-        {veins.map(
-          (v, i) =>
-            s.stocks[i] > 0 && (
-              <g key={i}>
-                <circle cx={v.x} cy={-v.z} r="10" fill="#e7a358" />
-                {large && (
-                  <text
-                    x={v.x}
-                    y={-v.z - 19}
-                    textAnchor="middle"
-                    fill="white"
-                    fontSize="18"
-                  >
-                    {v.name}
-                  </text>
-                )}
-              </g>
-            ),
-        )}
-        <rect x="-7" y="-39" width="14" height="14" fill="#94e2ef" />
-        {s.decoy && (
-          <circle cx={s.decoy.x} cy={-s.decoy.z} r="6" fill="white" />
-        )}
-        <path
-          d="M0 -12 L8 9 L0 5 L-8 9 Z"
-          fill="white"
-          transform={`translate(${s.x} ${-s.z}) rotate(${(s.yaw * 180) / Math.PI})`}
-        />
-      </g>
-    </svg>
+        </div>
+        <div>
+          <Turntable rig={rig} still={p.reduce} />
+          <h2>{cfg.name}</h2>
+          <p>
+            {cfg.cap} cargo　·　{(cfg.speed * 3.6).toFixed(1)} km/h　·　
+            {cfg.tank} water
+            <br />
+            {Math.round(100 * cfg.noise)}% noise　·　
+            {(26 / cfg.water).toFixed(1)} m per water
+          </p>
+          <button
+            className="wglaunch"
+            disabled={
+              p.rig === rig || p.credits < price || level(p) < cfg.level
+            }
+            onClick={() =>
+              save({
+                credits: p.credits - price,
+                owned: [...new Set([...p.owned, rig])],
+                rig,
+              })
+            }
+          >
+            {rig === p.rig
+              ? "Equipped"
+              : price
+                ? "Buy and equip · " + price
+                : "Equip"}
+          </button>
+        </div>
+        <div className="stack">
+          <small>Fleet upgrades</small>
+          {mods.map(([name, desc], i) => {
+            const n = p.up[i],
+              cost = 45 + 30 * n;
+            return (
+              <button
+                key={i}
+                disabled={n === 3 || cost > p.credits}
+                onClick={() =>
+                  save({
+                    credits: p.credits - cost,
+                    up: p.up.map((v, j) => v + Number(i === j)),
+                  })
+                }
+              >
+                <b>
+                  {name}　{n}/3　{n === 3 ? "Max" : cost + " CR"}
+                </b>
+                <span>{desc}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </>
   );
 }
-type View = "menu" | "guide" | "run";
-export function Basin({ strategy }: { strategy: () => void }) {
-  const [view, set] = useState<View>("menu"),
-    [seed, restart] = useState(0);
-  const [muted, mute] = useState(false);
+function Regions({ p, save }: Prefs) {
+  const nodes = [
+    [52, 298],
+    [152, 175],
+    [276, 266],
+    [364, 140],
+    [467, 211],
+    [515, 57],
+  ];
+  return (
+    <>
+      <small>
+        World map　/　Level {level(p)}　/　{150 - (p.xp % 150)} XP to next level
+      </small>
+      <div className="plans">
+        <svg
+          viewBox="0 0 570 360"
+          className="regions"
+          aria-label="The six regions"
+        >
+          {nodes.map(([x, y], i) => (
+            <g key={i} transform={"translate(" + x + " " + y + ") rotate(-32)"}>
+              {Array.from({ length: 12 }, (_, j) => (
+                <ellipse
+                  key={j}
+                  cx={j * 3}
+                  rx={20 + j * 10}
+                  ry={8 + j * 6}
+                  fill="none"
+                  stroke={regions[i][3]}
+                  opacity=".17"
+                />
+              ))}
+            </g>
+          ))}
+          <polyline
+            points={nodes.map((v) => v.join(",")).join(" ")}
+            fill="none"
+            stroke="#ffe5ba"
+            strokeDasharray="5 7"
+            strokeWidth="2"
+          />
+          {nodes.map(([x, y], i) => (
+            <g
+              key={i}
+              onClick={() => level(p) >= regions[i][2] && save({ area: i })}
+              style={{
+                cursor: level(p) >= regions[i][2] ? "pointer" : "default",
+              }}
+            >
+              <circle
+                cx={x}
+                cy={y}
+                r={p.area === i ? 26 : 19}
+                fill={p.area === i ? regions[i][3] : "#111b20"}
+                stroke={regions[i][3]}
+              />
+              <text
+                x={x}
+                y={y + 6}
+                textAnchor="middle"
+                fill={p.area === i ? "black" : "white"}
+              >
+                0{i + 1}
+              </text>
+            </g>
+          ))}
+        </svg>
+        <div className="choices">
+          {regions.map(([n, d, l, c], i) => (
+            <button
+              key={i}
+              disabled={l > level(p)}
+              aria-pressed={p.area === i}
+              onClick={() => save({ area: i })}
+            >
+              <b style={{ color: c }}>
+                0{i + 1}　{n}　
+                {l > level(p) ? "Lv " + l : p.cleared.includes(i) ? "✓" : ""}
+              </b>
+              <span>{d}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+export function Basin() {
+  const [p, set] = useState(load),
+    [page, nav] = useState(""),
+    [part, step] = useState(0),
+    [stored, ok] = useState(true);
+  const [run, start] = useState(() =>
+    new URLSearchParams(location.search).get("demo") === "1"
+      ? {
+          s: new Run3D({
+            ...defaults(),
+            mute: p.mute,
+            voice: p.voice,
+            reduce: p.reduce,
+            low: p.low,
+          }),
+          demo: true,
+        }
+      : null,
+  );
   const sound = useRef<ReturnType<typeof audio>>(null);
-  const begin = () => {
-    if (!sound.current)
+  function init() {
+    if (!sound.current) {
       try {
         sound.current = audio();
       } catch {}
-    sound.current?.mute(muted);
-    restart((x) => x + 1);
-    set("run");
-  };
-  useEffect(
-    () => () => {
+    }
+    sound.current?.resume();
+    sound.current?.mute(p.mute);
+  }
+  useEffect(() => {
+    window.addEventListener("pointerdown", init);
+    window.addEventListener("keydown", init);
+    return () => {
+      window.removeEventListener("pointerdown", init);
+      window.removeEventListener("keydown", init);
+    };
+  }, [p]);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") nav("");
+    };
+    window.addEventListener("keydown", close);
+    return () => {
       sound.current?.close();
-    },
-    [],
-  );
-  const toggle = () => {
-    sound.current?.mute(!muted);
-    mute(!muted);
-  };
+      window.removeEventListener("keydown", close);
+    };
+  }, []);
+  function save(change: Partial<Profile>) {
+    const v = { ...p, ...change };
+    set(v);
+    if (run)
+      Object.assign(run.s.profile, {
+        mute: v.mute,
+        voice: v.voice,
+        reduce: v.reduce,
+        low: v.low,
+      });
+    sound.current?.mute(v.mute);
+    if (v.mute || !v.voice) window.speechSynthesis?.cancel();
+    try {
+      localStorage.setItem(saveKey, JSON.stringify(v));
+      ok(true);
+    } catch {
+      ok(false);
+    }
+  }
+  function launch(demo = false) {
+    nav("");
+    step(0);
+    init();
+    const config = demo
+      ? {
+          ...defaults(),
+          mute: p.mute,
+          voice: p.voice,
+          reduce: p.reduce,
+          low: p.low,
+        }
+      : p;
+    if (!demo && !p.intro) save({ intro: true });
+    start({ s: new Run3D(config), demo });
+  }
   const speaker = (
-    <button aria-label={muted ? "Enable sound" : "Mute sound"} onClick={toggle}>
-      {muted ? <VolumeX /> : <Volume2 />}
+    <button
+      aria-label={p.mute ? "Unmute" : "Mute"}
+      onClick={() => save({ mute: !p.mute })}
+    >
+      {p.mute ? <VolumeX /> : <Volume2 />}
     </button>
   );
-  if (view === "run")
+  if (run)
     return (
       <Expedition
-        key={seed}
+        key={run.s.uid}
+        {...run}
+        leave={() => start(null)}
+        reset={() => launch(run.demo)}
+        p={p}
+        save={save}
+        bus={sound}
         speaker={speaker}
-        sound={sound.current}
-        reset={begin}
-        leave={() => {
-          sound.current?.close();
-          sound.current = null;
-          set("menu");
-        }}
       />
     );
+  const story = [
+    [
+      "A storm is coming",
+      "Windward Gate has five minutes to bring in 200 spice. Cross the courtyard and board Alpha.",
+    ],
+    [
+      "The sand listens",
+      "The faster you drill, the sooner the ground gives you away. Use the tremor forecast to decide when to leave.",
+    ],
+    [
+      "Trust the instruments carefully",
+      "Someone is changing the reports. Check the sensors in the field and the manifest when you get home.",
+    ],
+  ];
   return (
-    <main className="wgwind gate">
-      <div className="wing topRight">{speaker}</div>
-      <section className="mast">
+    <main className={"wgwind gate " + (p.reduce ? "still" : "")}>
+      <div className="mast">
         <div className="sigil">
           <i />
-          <span>The last harvest</span>
+          The spice &amp; sand protocol
         </div>
         <h1>
           ARRAKIS<span>COMMAND</span>
         </h1>
         <nav>
-          <button className="wglaunch" onClick={begin}>
-            <Play size={15} fill="currentColor" />
-            Enter Windward Gate
+          <button
+            className="wglaunch"
+            onClick={() => {
+              step(0);
+              if (p.intro) launch();
+              else nav("story");
+            }}
+          >
+            Start expedition　
+            <ArrowRight />
           </button>
-          <button onClick={() => set("guide")}>Field manual</button>
-          <button onClick={strategy}>Strategy campaign</button>
-        </nav>
-      </section>
-      <footer>
-        <span>Arrakis Pulse</span>
-        <i />
-        <span>3D Expedition</span>
-      </footer>
-      {view === "guide" && (
-        <div className="veil guide">
-          <section>
-            <small>Windward Gate</small>
-            <h2>Field manual</h2>
-            <Guide />
-            <button className="wglaunch" onClick={begin}>
-              Begin expedition
+          {(
+            [
+              ["World map", Map],
+              ["Garage", Truck],
+              ["Crew", Users],
+              ["Field manual", BookOpen],
+              ["Settings", Settings],
+            ] as const
+          ).map(([name, Icon]) => (
+            <button key={name} onClick={() => nav(name)}>
+              <Icon />
+              {name}
             </button>
-            <button onClick={() => set("menu")}>Main menu</button>
+          ))}
+        </nav>
+      </div>
+      <div className="wing topRight">
+        <button className="demo" onClick={() => launch(true)}>
+          Demo mode
+        </button>
+        {speaker}
+      </div>
+      <footer>
+        {regions[p.area][0]} <i /> Level {level(p)} · {p.xp} XP · {p.credits} CR{" "}
+        <i /> {rigs[p.rig].name} · {crew[p.crew][0]}{" "}
+        {stored ? "" : " · Save unavailable"}
+      </footer>
+      {page && (
+        <div
+          className={
+            "veil " +
+            (page === "story" ? "story slide" + part : "") +
+            " " +
+            (["Garage", "World map", "Crew"].includes(page) ? "wide" : "")
+          }
+        >
+          <section>
+            {page === "story" ? (
+              <>
+                <small>Transmission　0{part + 1} / 03</small>
+                <h2>{story[part][0]}</h2>
+                <p>{story[part][1]}</p>
+                <div className="row">
+                  <button
+                    className="wglaunch"
+                    onClick={() => (part === 2 ? launch() : step(part + 1))}
+                  >
+                    {part === 2 ? "Enter gate" : "Next"}
+                  </button>
+                  <button onClick={() => launch()}>Skip intro</button>
+                </div>
+              </>
+            ) : (
+              <>
+                {page === "World map" && <Regions p={p} save={save} />}
+                {page === "Garage" && <Hangar p={p} save={save} />}
+                {page === "Crew" && (
+                  <>
+                    <small>Select crew　/　One specialist per run</small>
+                    <div className="crew">
+                      {crew.map(([name, role, bio, perk, l], i) => (
+                        <button
+                          key={i}
+                          disabled={l > level(p)}
+                          aria-pressed={i === p.crew}
+                          onClick={() => save({ crew: i })}
+                        >
+                          <div
+                            style={{
+                              backgroundPosition:
+                                (i % 3) * 50 + "% " + (i > 2 ? 100 : 0) + "%",
+                            }}
+                          />
+                          <b>{name}</b>
+                          <small>{role}</small>
+                          <span>{bio}</span>
+                          <span>{perk}</span>
+                          {l > level(p)
+                            ? "Level " + l
+                            : i === p.crew
+                              ? "Equipped"
+                              : "Select"}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {page === "Settings" && (
+                  <>
+                    <Options p={p} save={save} />
+                    <p>
+                      {stored
+                        ? "Progress saves in this browser on this device."
+                        : "Storage blocked. Progress lasts until you close the game."}
+                    </p>
+                    <button
+                      onClick={() => {
+                        step(0);
+                        nav("story");
+                      }}
+                    >
+                      Replay intro
+                    </button>
+                  </>
+                )}
+                {page === "Field manual" && <Manual />}
+                <div className="row">
+                  <button onClick={() => nav("")}>Back</button>
+                  {page === "World map" && (
+                    <button className="wglaunch" onClick={() => launch()}>
+                      Start · {regions[p.area][0]}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </section>
         </div>
       )}
@@ -235,16 +585,21 @@ export function Basin({ strategy }: { strategy: () => void }) {
 function Expedition({
   leave,
   reset,
-  sound,
+  bus,
+  s,
+  demo,
+  p,
+  save,
   speaker,
-}: {
+}: Prefs & {
   leave: () => void;
   reset: () => void;
-  sound: ReturnType<typeof audio>;
+  bus: React.RefObject<ReturnType<typeof audio>>;
+  s: Run3D;
+  demo: boolean;
   speaker: React.ReactNode;
 }) {
-  const [s] = useState(() => new Run3D()),
-    [, update] = useState(0),
+  const [, update] = useState(0),
     [issue, error] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
     sky = useRef<HTMLCanvasElement>(null),
@@ -257,8 +612,9 @@ function Expedition({
   }
   function close() {
     if (s.panel === "log") s.open(logOrigin.current);
-    else if (s.panel === "help") s.open("pause");
-    else if (!["audit", "won", "lost"].includes(s.panel))
+    else if (s.panel === "help" || s.panel === "settings") s.open("pause");
+    else if (s.panel === "replay") s.open(s.bank >= 200 ? "won" : "lost");
+    else if (!["audit", "sensor", "won", "lost"].includes(s.panel))
       s.open(s.panel === "play" ? "pause" : "play");
   }
   function act(k: string) {
@@ -272,6 +628,9 @@ function Expedition({
     }
     if (s.panel !== "play") return;
     switch (k) {
+      case "x":
+        s.scan();
+        break;
       case "e":
         s.use();
         break;
@@ -312,7 +671,21 @@ function Expedition({
       error(true);
       return;
     }
-    s.cue = (k) => sound?.cue(k);
+    s.cue = (k) => bus.current?.cue(k);
+    s.voice = (msg) => {
+      if (s.profile.mute || !s.profile.voice || !window.speechSynthesis) return;
+      const u = new SpeechSynthesisUtterance(msg);
+      u.lang = "en-US";
+      u.rate = 1.07;
+      u.volume = 0.76;
+      const voices = speechSynthesis.getVoices();
+      const local = voices.find(
+        (v) => v.localService && v.lang.startsWith("en"),
+      );
+      if (local) u.voice = local;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    };
     const key = (ev: KeyboardEvent) => {
       if (ev.altKey || ev.metaKey || ev.ctrlKey) return;
       const a = ev.key.toLowerCase(),
@@ -329,13 +702,12 @@ function Expedition({
       if (["w", "a", "s", "d", " "].includes(k)) ev.preventDefault();
       if (ev.type === "keyup") {
         s.keys.delete(k);
-        if (k === "q") scene.focus(false);
+
         return;
       }
       if (ev.repeat) return;
       if (s.panel === "play") {
         s.keys.add(k);
-        if (k === "q") scene.focus(true);
       }
       act(k);
     };
@@ -345,7 +717,7 @@ function Expedition({
       lastPanel = "",
       lastMsg = "";
     function run(t: number) {
-      const delta = clamp((t - then) / 1000, 0.001, 0.25);
+      const delta = clamp((t - then) / 1000, 0.001, 0.85);
       then = t;
       let rem = delta;
       while (rem > 0) {
@@ -360,7 +732,7 @@ function Expedition({
         !ui
       ) {
         update((i) => i + 1);
-        sound?.tick(s);
+        bus.current?.tick(s);
         ui = t;
         lastPanel = s.panel;
         lastMsg = s.message;
@@ -369,8 +741,8 @@ function Expedition({
     }
     const blur = () => {
       if (s.panel === "play") s.open("pause");
-      scene.focus(false);
-      sound?.tick(s);
+
+      bus.current?.tick(s);
     };
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", key);
@@ -379,14 +751,13 @@ function Expedition({
     return () => {
       cancelAnimationFrame(frame);
       scene.dispose();
+      bus.current?.silence();
+      window.speechSynthesis?.cancel();
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
       window.removeEventListener("blur", blur);
     };
   }, []);
-  const dest = s.destination,
-    near = dist(s, dest),
-    delta = angle(bearing(s, dest) - s.yaw);
   const drive = (k: string, child: React.ReactNode, title: string) => (
     <button
       aria-label={title}
@@ -419,36 +790,54 @@ function Expedition({
       {label}
     </button>
   );
-  const integrity =
-    s.panel === "log" || s.panel === "won" || s.panel === "lost"
-      ? check(s.records)
-      : { reason: "" };
-  const wgcompass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][
-    Math.round((s.yaw * 4) / Math.PI + 8) % 8
-  ];
-  const risk = Math.round(s.heat);
-  const aim = !s.riding
-    ? s.action
-      ? "Board the harvester"
-      : s.z < 0
-        ? "Enter the castle"
-        : "Reach the harvester"
-    : s.near && s.cargo
-      ? "Unload spice"
+  const win = s.bank >= 200,
+    end = ["won", "lost"].includes(s.panel);
+  const earned = reward(s);
+  const paid = useRef(false);
+  useEffect(() => {
+    if (end && !paid.current && !demo) {
+      paid.current = true;
+      save(award(p, earned, win));
+    }
+  }, [end]);
+  const ledger = useMemo(() => s.ledger, [s.records.length, s.panel]);
+  const budget = useMemo(
+    () => s.homeBudget,
+    [Math.floor(s.age), s.worm !== null, s.ticks, s.policy],
+  );
+  const plan = useMemo(
+    () => (s.near ? s.advice() : null),
+    [s.near, s.bank, s.riding, s.fleet],
+  );
+  const forecast = s.predict(),
+    d = s.destination,
+    away = Math.round(dist(s, d)),
+    risk = Math.round(s.heat);
+  const heading = angle(bearing(s, d) - s.yaw);
+  const guide =
+    s.action === "Board harvester"
+      ? "Press E to board and start the clock"
+      : !s.started
+        ? "Walk through the gate with WASD or press G. Drag to look around."
+        : s.time > 270
+          ? s.auto
+            ? "X scans the sand · Watch the red areas on radar"
+            : "Press M to compare routes or G to follow your target"
+          : s.auto
+            ? "Steer to take control"
+            : s.riding
+              ? "WASD to drive · Space to brake"
+              : "WASD to walk · Drag to look";
+  const target =
+    s.action === "Board harvester"
+      ? "Board " + s.callsign
       : s.mining
-        ? "Extracting spice"
-        : s.field >= 0 && s.cargo < 100
-          ? "Mine the spice seam"
-          : s.selected < 0
-            ? "Return to the depot"
-            : "Drive to " + dest.name;
-  const help = s.auto
-    ? "Following route · steer to take over"
-    : !s.riding
-      ? "WASD to walk · Drag to look around"
-      : "WASD to drive · Space to brake";
+        ? "Drilling · " + s.fields[s.field].name
+        : s.field >= 0 && s.cargo < s.cap
+          ? "Extract spice"
+          : d.name + " · " + away + " m";
   return (
-    <main className="wgwind wglive">
+    <main className={"wgwind wglive " + (p.reduce ? "still" : "")}>
       <canvas ref={sky} />
       <canvas ref={canvas} />
       <canvas
@@ -460,6 +849,7 @@ function Expedition({
         }}
         onDoubleClick={() => world.current?.center()}
       />
+      <div className={"vignette " + (s.seismic || s.pending ? "danger" : "")} />
       {issue ? (
         <div className="veil">
           <section>
@@ -470,322 +860,249 @@ function Expedition({
         </div>
       ) : s.panel === "play" ? (
         <>
-          <div className="vignette" />
           <div className="wgorders">
             <small>
-              {s.z < 65 ? "Windward Gate" : "Spice basin"}　/　{time(s.time)}
+              {demo ? "Demo · " : ""}
+              {regions[s.profile.area][0]}
             </small>
-            <strong>{aim}</strong>
-            <span>{s.bank} / 200 spice delivered</span>
+            <strong>{s.bank} / 200 delivered</strong>
+            <span>
+              Harvesters {s.fleet}/3 · {s.callsign}
+            </span>
           </div>
           <div className="wgcompass">
-            <span>
-              {wgcompass}　{(Math.round((s.yaw * 180) / Math.PI) + 360) % 360}°
-            </span>
+            <strong className={s.time < 45 ? "red" : ""}>
+              {clock(s.time)}
+            </strong>
             <div>
-              <i style={{ left: 50 + clamp(delta * 26, -48, 48) + "%" }} />
+              <i
+                style={{
+                  left: clamp(50 + (heading * 50) / Math.PI, 1, 99) + "%",
+                }}
+              />
             </div>
-            {Math.round(near)} m ·{" "}
-            {Math.abs(delta) < 0.18
-              ? "Ahead"
-              : delta > 0
-                ? "Turn right"
-                : "Turn left"}
+            {target}
           </div>
-          <div className="wing topRight">
-            {s.riding && (
-              <button aria-label="Route map" onClick={() => act("m")}>
-                <MapIcon />
-              </button>
-            )}
+          <div className="topRight wing">
             {speaker}
             <button aria-label="Pause" onClick={close}>
               <Pause />
             </button>
           </div>
+          <button className="integrity" onClick={log}>
+            L　Integrity {ledger.score}%{" "}
+            <code>{s.records.at(-1)?.hash.slice(0, 10)}</code>
+          </button>
+          <div className="wgreadings">
+            <div>{Math.ceil(s.water)} water</div>
+            <div>
+              {s.cargo} / {s.cap} spice
+            </div>
+            <progress max={s.cap} value={s.cargo} />
+            <div>Vibration {risk}%</div>
+            <progress max={100} value={risk} />
+          </div>
+          <div className="scope">
+            <Radar s={s} />
+            <strong>{Math.round(Math.abs(s.speed) * 3.6)} km/h</strong>
+          </div>
           {s.worm ? (
             <div className="alert">
-              <b>Worm sign　{Math.round(dist(s, s.worm))} m</b>
-              <span>
-                {s.decoy
-                  ? "Decoy active"
-                  : s.strike > 0
-                    ? "Impact imminent"
-                    : s.eta.toFixed(1) + " s to contact at rest"}
-                　·　{s.worm.hp} {s.worm.hp === 1 ? "hit" : "hits"} left
-              </span>
+              <b>
+                Worm sign · {Math.round(dist(s, s.worm))} m ·{" "}
+                {s.decoy ? "Decoy active · " : ""}
+                {s.worm.hp} {s.worm.hp === 1 ? "hit" : "hits"} left
+              </b>
+              <progress max={9} value={Math.min(9, s.eta)} />
+              {s.decoy
+                ? "Leave the decoy behind"
+                : s.eta.toFixed(1) + " s to contact · Hold F to fire"}
             </div>
-          ) : s.until > s.age ? (
+          ) : forecast && s.riding && s.cargo < s.cap ? (
+            <div className="notice">
+              If drilling · Worm in ~{forecast.steps} dig
+              {forecast.steps === 1 ? "" : "s"} · {forecast.seconds.toFixed(1)}{" "}
+              s · {forecast.confidence}% confidence
+              <br />
+              {s.digs} digs · {risk}% vibration → {forecast.risk}% after{" "}
+              {forecast.digs} more
+            </div>
+          ) : s.age < s.until ? (
             <div className="notice">{s.message}</div>
-          ) : (
-            s.riding &&
-            Number.isFinite(s.forecast) && (
-              <div className="notice">
-                Worm sign in ≈ {s.forecast.toFixed(1)} s{" "}
-                {s.mining ? "at current output" : "of drilling"}
-              </div>
-            )
-          )}
-          <aside className="wgreadings">
-            <div>
-              <Droplet /> {Math.ceil(s.water)} <span>Water</span>
-            </div>
-            <div>
-              <Box /> {s.cargo}
-              <span>/ 100 Spice</span>
-            </div>
-            <div>
-              <Truck /> {s.fleet}
-              <span>Fleet</span>
-            </div>
-            {s.riding && (
-              <>
-                <meter
-                  min="0"
-                  max="100"
-                  low={40}
-                  high={65}
-                  optimum={0}
-                  value={risk}
-                />
-                <span>
-                  {s.safe
-                    ? "Clear " + Math.ceil(s.safe) + " s"
-                    : "Vibration " + risk + "%"}
-                </span>
-              </>
-            )}
-          </aside>
-          {s.riding && (
-            <button
-              className="scope"
-              onClick={() => act("m")}
-              aria-label="Open navigation"
-            >
-              <Radar s={s} />
-              <span>{Math.round(Math.abs(s.speed) * 3.6)} km/h</span>
-            </button>
-          )}
+          ) : null}
           <div className="controls">
-            {s.mining && <progress value={s.drill} max="1.65" />}
-            <span>{s.worm ? "Hold F to fire · Hold Q to look" : help}</span>
+            {s.mining && <progress max={s.digTime} value={s.drill} />}
+            {s.riding && (
+              <span>
+                {s.storm
+                  ? "Storm · heat offline for " + s.storm + " actions"
+                  : s.near && plan
+                    ? "Water for " +
+                      Math.floor(s.water / plan.cost) +
+                      " similar trip" +
+                      (Math.floor(s.water / plan.cost) === 1 ? "" : "s") +
+                      " · " +
+                      plan.cost +
+                      " per trip"
+                    : budget.actions <= 0
+                      ? "Return immediately"
+                      : "Start back by action " +
+                        (s.ticks + budget.actions) +
+                        " if drilling · Now " +
+                        s.ticks +
+                        " · Reserve " +
+                        budget.reserve +
+                        " water"}
+              </span>
+            )}
+            <span>{s.age < s.radioTime ? "Radio　/　" + s.radio : guide}</span>
             <div>
               {s.action &&
-                s.action !== "Exit vehicle" &&
+                !(
+                  s.action === "Exit vehicle" &&
+                  (s.auto || s.worm || Math.abs(s.speed) > 2)
+                ) &&
                 cmd("e", s.action, true)}
-              {s.worm &&
-                cmd(
-                  "f",
-                  s.cool > 0 ? s.cool.toFixed(1) + " s" : "Fire pulse",
-                  true,
-                )}
+              {s.worm && s.riding && cmd("f", "Fire pulse", true)}
               {s.riding &&
-                s.cargo > 0 &&
-                !s.near &&
-                !(s.auto && s.selected === -1) &&
-                cmd("r", "Return")}
-              {(!s.action || s.riding) &&
-                !s.mining &&
-                cmd(
-                  "g",
-                  s.auto ? "Stop route" : "Follow route",
-                  !s.worm && !s.cargo,
-                )}
-              {s.riding && !s.worm && !s.mining && cmd("m", "Map")}
-              {s.riding &&
-                s.thumpers > 0 &&
                 s.z >= 75 &&
+                s.thumpers > 0 &&
+                !s.decoy &&
                 cmd("t", "Thumper ×" + s.thumpers)}
-              {s.action === "Exit vehicle" &&
-                !s.worm &&
-                !s.auto &&
-                Math.abs(s.speed) < 2 &&
-                cmd("e", "Exit")}
+              {s.auto
+                ? cmd("g", "Stop route")
+                : !s.mining &&
+                  away > 6 &&
+                  (!s.riding || s.selected >= 0) &&
+                  cmd(
+                    "g",
+                    s.riding ? "Follow route" : "Walk to rig",
+                    !s.riding,
+                  )}
+              {s.riding && (
+                <>
+                  {cmd("m", "Routes")}
+                  {!s.scanTime && cmd("x", "Scan")}
+                  {!s.near &&
+                    !(s.auto && s.selected < 0) &&
+                    cmd("r", "Return", s.cargo === s.cap)}
+                </>
+              )}
             </div>
           </div>
           <div className="touch">
             {drive("a", <ChevronLeft />, "Left")}
-            {drive("w", <ChevronUp />, "Forward")}
-            {drive("s", <ChevronDown />, "Reverse")}
             {drive("d", <ChevronRight />, "Right")}
+            {drive("s", <ChevronDown />, "Reverse")}
+            {drive("w", <ChevronUp />, "Forward")}
           </div>
         </>
       ) : (
         <div className={"veil wg" + s.panel}>
           <section>
-            {s.panel === "pause" ? (
+            {s.panel === "pause" && (
               <>
-                <small>Clock stopped　/　{time(s.time)}</small>
+                <small>
+                  {regions[s.profile.area][0]}　/　{clock(s.time)}
+                </small>
                 <h2>Paused</h2>
                 <button className="wglaunch" onClick={close}>
-                  <Play /> Resume
+                  Resume
                 </button>
                 <button onClick={() => s.open("help")}>Field manual</button>
-                <button onClick={log}>
-                  <BookOpen /> Mission ledger
-                </button>
-                <button onClick={reset}>
-                  <RotateCcw /> Restart expedition
-                </button>
-                <button onClick={leave}>
-                  <Home /> Main menu
-                </button>
+                <button onClick={() => s.open("settings")}>Settings</button>
+                <button onClick={log}>Ledger</button>
+                <button onClick={reset}>Restart expedition</button>
+                <button onClick={leave}>Main menu</button>
               </>
-            ) : s.panel === "help" ? (
+            )}
+            {s.panel === "settings" && (
               <>
-                <h2>Field manual</h2>
-                <Guide />
+                <Options p={p} save={save} />
                 <button onClick={close}>Back</button>
               </>
-            ) : s.panel === "map" ? (
+            )}
+            {s.panel === "help" && (
               <>
-                <small>
-                  Route planning　/　{Math.ceil(s.water)} water remaining
-                </small>
-                <h2>Spice basin</h2>
-                <div className="routeFlex">
-                  <Radar s={s} large />
-                  <div>
-                    {veins.map((v, i) => {
-                      const path = route(s, v, s.worm ?? undefined),
-                        distance = length(s, path),
-                        load = Math.min(100 - s.cargo, s.stocks[i]);
-                      const cost = Math.ceil(
-                        (distance + length(v, route(v, dock))) / 15 +
-                          2 * Math.ceil(load / v.yield),
-                      );
-                      return (
-                        <button
-                          key={i}
-                          disabled={!load || !path.length}
-                          aria-pressed={s.selected === i}
-                          onClick={() => s.choose(i)}
-                        >
-                          <b>
-                            {v.name}{" "}
-                            {i === s.best() && load > 0 ? " · Recommended" : ""}
-                          </b>
-                          <span>
-                            {load
-                              ? Math.round(distance) +
-                                " m　/　+" +
-                                load +
-                                " spice　/　≈ " +
-                                cost +
-                                " water"
-                              : s.cargo === 100
-                                ? "Hold full"
-                                : "Depleted"}
-                          </span>
-                          <span>
-                            {["Moderate", "Low", "High"][i]} risk · {v.yield}{" "}
-                            spice per dig
-                          </span>
-                          <span>
-                            Predicted sign after{" "}
-                            {Math.max(0, (65 - s.heat) / (v.risk * 24)).toFixed(
-                              1,
-                            )}{" "}
-                            s drilling
-                          </span>
-                        </button>
-                      );
-                    })}
-                    <button
-                      aria-pressed={s.selected === -1}
-                      onClick={() => s.choose(-1)}
-                    >
-                      Castle depot · {Math.round(dist(s, dock))} m
-                    </button>
-                  </div>
-                </div>
+                <Manual />
+                <button onClick={close}>Back</button>
+              </>
+            )}
+            {s.panel === "map" && (
+              <>
+                <Plans s={s} follow={() => act("g")} />
+                <button onClick={close}>Close map</button>
+              </>
+            )}
+            {s.panel === "sensor" && (
+              <>
+                <small>Telemetry　/　{clock(s.time)}</small>
+                <h2>Check the tremor</h2>
                 <p>
-                  A* routes avoid rocks and penalize proximity to the worm. The
-                  recommendation weighs yield against round-trip water and
-                  vibration risk.
+                  Reference vibration <b>{s.expected}%</b> · Instrument reports{" "}
+                  <b>{s.reported}%</b>
+                </p>
+                <p>
+                  Accept readings within 4 percentage points. A wrong decision
+                  costs 12 seconds.
                 </p>
                 <div className="row">
-                  <button
-                    className="wglaunch"
-                    onClick={() => {
-                      s.open("play");
-                      s.auto = false;
-                      act("g");
-                    }}
-                  >
-                    Follow route
-                  </button>
-                  <button
-                    onClick={() => {
-                      s.auto = false;
-                      close();
-                    }}
-                  >
-                    Drive manually
-                  </button>
+                  <button onClick={() => s.sensor(true)}>Accept</button>
+                  <button onClick={() => s.sensor(false)}>Reject</button>
                 </div>
               </>
-            ) : s.panel === "audit" ? (
+            )}
+            {["audit", "log"].includes(s.panel) && (
+              <Ledger s={s} back={close} />
+            )}
+            {s.panel === "replay" && <Replay s={s} back={close} />}
+            {end && (
               <>
-                <small>Castle depot　/　Manifest mismatch</small>
-                <h2>Reject the forgery</h2>
+                <small>Debrief　/　{regions[s.profile.area][0]}</small>
+                <h2>
+                  {win
+                    ? "Mission complete"
+                    : s.time <= 0
+                      ? "Time expired"
+                      : "Expedition lost"}
+                </h2>
                 <p>
-                  Your hold contains <b>{s.cargo} spice</b>. One transaction has
-                  changed since it was sealed. Select the altered entry to
-                  restore your deposit.
+                  {s.lost} {s.bank} spice delivered · {Math.ceil(s.water)} water
+                  left · {clock(300 - s.time)} elapsed
                 </p>
-                {[...s.review.slice(-3)]
-                  .sort((a, b) => ((a.id * 7) % 11) - ((b.id * 7) % 11))
-                  .map((e) => (
-                    <button key={e.id} onClick={() => s.audit(e.id)}>
-                      #{e.id}　{e.kind}　{e.message}
-                    </button>
-                  ))}
                 <p>
-                  {s.message.startsWith("That entry")
-                    ? s.message
-                    : "SHA-256 mismatch detected. Cargo held for review."}
+                  <b>Prediction scorecard</b>
+                  <br />
+                  {s.hit} confirmed · {s.miss} false alarms{" "}
+                  {s.pending ? "· 1 unresolved" : ""} ·{" "}
+                  {s.hit + s.miss
+                    ? Math.round((100 * s.hit) / (s.hit + s.miss)) +
+                      "% precision"
+                    : "No settled warnings"}
+                  <br />A warning counts if a worm surfaces before its deadline.
                 </p>
-              </>
-            ) : s.panel === "log" ? (
-              <>
-                <small>SHA-256　/　{integrity.reason}</small>
-                <h2>Mission ledger</h2>
-                <div className="logs">
-                  {s.records
-                    .slice()
-                    .reverse()
-                    .map((e) => (
-                      <p key={e.id}>
-                        #{e.id}　{e.kind} · {e.message}
-                        <code>{e.hash}</code>
-                      </p>
-                    ))}
+                <p>
+                  {s.repelled + s.diverted} worms survived · {s.caught} checks
+                  passed · {ledger.score}% integrity
+                </p>
+                <b>
+                  {demo
+                    ? "Demo · no rewards saved"
+                    : "+" +
+                      earned.xp +
+                      " XP　+" +
+                      earned.credits +
+                      " credits　Level " +
+                      level(p)}
+                </b>
+                <div className="row">
+                  <button className="wglaunch" onClick={reset}>
+                    Restart
+                  </button>
+                  <button onClick={() => s.open("replay")}>Replay</button>
+                  <button onClick={log}>Ledger</button>
+                  <button onClick={leave}>Menu</button>
                 </div>
-                <button onClick={close}>Back</button>
-              </>
-            ) : (
-              <>
-                <small>
-                  {s.panel === "won"
-                    ? "Evacuation flight 01"
-                    : "Expedition ended"}
-                </small>
-                <h2>{s.panel === "won" ? "40 people evacuated" : s.lost}</h2>
-                <p>
-                  {s.bank} spice delivered　/　{Math.ceil(s.water)} water
-                  left　/　{s.repelled} worms repelled
-                </p>
-                {s.detected && (
-                  <p>
-                    <ShieldCheck /> Forgery intercepted · {integrity.reason}
-                  </p>
-                )}
-                <button className="wglaunch" onClick={reset}>
-                  Play again
-                </button>
-                <button onClick={log}>Mission ledger</button>
-                <button onClick={leave}>Main menu</button>
               </>
             )}
           </section>

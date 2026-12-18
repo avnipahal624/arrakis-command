@@ -13,8 +13,8 @@ export function audio() {
   sound.connect(bus);
   sound.gain.value = 0;
   engine.start();
-  function note(f: number, end: number, d: number, v: number) {
-    const t = ctx.currentTime,
+  function note(f: number, end: number, d: number, v: number, delay = 0) {
+    const t = ctx.currentTime + delay,
       o = ctx.createOscillator(),
       gain = ctx.createGain();
     o.frequency.setValueAtTime(f, t);
@@ -29,6 +29,13 @@ export function audio() {
   }
   let pulse = 0;
   return {
+    resume() {
+      if (ctx.state === "suspended") void ctx.resume();
+    },
+    silence() {
+      pulse = 0;
+      sound.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+    },
     mute(b: boolean) {
       bus.gain.setTargetAtTime(b ? 0 : 0.33, ctx.currentTime, 0.03);
     },
@@ -56,12 +63,20 @@ export function audio() {
         0.1,
       );
       if (s.panel === "play" && s.age > pulse) {
-        if (s.worm) note(99, 43, 0.45, 0.65);
-        else if (!s.riding && Math.abs(s.speed) > 1) note(98, 38, 0.17, 0.37);
+        if (s.worm || s.pending) {
+          note(99, 43, 0.45, 0.65);
+          note(56, 23, 0.81, 0.65, 0.13);
+        } else if (!s.riding && Math.abs(s.speed) > 1) note(98, 38, 0.17, 0.37);
         else if (s.time < 35) note(640, 320, 0.08, 0.15);
         pulse =
           s.age +
-          (s.worm ? Math.min(0.9, 0.23 + s.eta * 0.08) : !s.riding ? 0.33 : 1);
+          (s.worm
+            ? Math.min(0.9, 0.23 + s.eta * 0.08)
+            : s.pending
+              ? 0.7
+              : !s.riding
+                ? 0.33
+                : 1);
       }
     },
     close() {
