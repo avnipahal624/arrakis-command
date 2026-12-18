@@ -2,7 +2,7 @@ node_modules
 dist
 *.log
 Arrakis-Command.html
+Arrakis-Command-Demo.html
 .env
 .env.*
 !.env.example
-.openai/

@@ -1,0 +1,532 @@
+/* Operations display. Keep both instrument stacks clear of the central sight. */
+.startRow {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.wgwind .startRow .wglaunch {
+  margin: 0;
+}
+.wgwind button.training,
+.wgwind .veil button.training {
+  background: #101619cf;
+  border: 1px solid #ffdc9d99;
+  color: #ffdda5;
+  padding: 12px 20px;
+  letter-spacing: 0.07em;
+  font-size: 18px;
+}
+.wgwind .startRow .training:hover {
+  background: #362e22;
+}
+.wgwind .wgcompass {
+  top: 2.6%;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  font-size: 19px;
+  letter-spacing: 0.08em;
+}
+.wgwind .missionTime {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 150px;
+  padding: 4px 16px 6px;
+  border-top: 2px solid var(--sand);
+  background: linear-gradient(90deg, #10151980, #0f1419e8 24% 76%, #10151980);
+  font: 600 45px/1 var(--label);
+  letter-spacing: 0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.wgwind .missionTime svg {
+  width: 24px;
+  height: 24px;
+  color: var(--sand);
+}
+.wgwind .missionTime.red {
+  border-color: #ff8768;
+  color: #ff9275;
+}
+.wgwind .wgcompass div {
+  width: 92%;
+  margin: 3px auto;
+}
+.wgwind .wgorders {
+  border-left: 3px solid var(--sand);
+  background: linear-gradient(90deg, #12191fe8, #11141999 67%, transparent);
+  min-width: 252px;
+  padding: 5px 14px 7px;
+  gap: 2px;
+  top: 4%;
+}
+.wgwind .wgorders strong {
+  font: 600 27px/1.12 var(--label);
+  letter-spacing: 0.02em;
+}
+.wgwind .wgorders small {
+  font: 600 18px/1.1 var(--label);
+  letter-spacing: 0.12em;
+}
+.wgwind .wgorders span {
+  font-size: 19px;
+}
+.wgwind .integrity {
+  padding: 8px 13px;
+  line-height: 1.13;
+  background: #0d171edb;
+  text-align: left;
+  border-right: 2px solid #9ce3c7;
+}
+.wgwind .integrity span,
+.wgwind .wgreadings .cargoReadout span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wgwind .integrity span {
+  font-size: 18px;
+  text-transform: none;
+}
+.wgwind .integrity code {
+  font: 600 18px/1.16 var(--label);
+  color: #f1eee3;
+  letter-spacing: 0.072em;
+}
+.wgwind .wgreadings {
+  bottom: 4%;
+  padding: 12px 15px;
+  width: 210px;
+  border: 1px solid #ebd1a244;
+  border-left: 3px solid #edc287;
+  gap: 7px;
+  background: #0d151bea;
+}
+.wgwind .wgreadings > div,
+.wgwind .wgreadings .cargoReadout span {
+  font-size: 22px;
+  line-height: 1.08;
+}
+.wgwind .wgreadings svg {
+  width: 18px;
+  height: 20px;
+  color: #fad194;
+}
+.wgwind .wgreadings > div:first-child svg {
+  color: #92dcff;
+}
+.wgwind .wgreadings > div:first-child {
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f2d2943d;
+}
+.wgwind .wgreadings .cargoReadout {
+  gap: 4px;
+}
+.wgwind .wgreadings .cargoReadout[data-status="Near full"] b {
+  grid-column: 1/-1;
+}
+.wgwind .scope {
+  bottom: 4%;
+  width: 195px;
+  padding: 8px 9px 9px;
+  gap: 8px;
+  border: 1px solid #fffffe38;
+  border-top: 2px solid #e3bb7d;
+  background: #0c151bec;
+}
+.wgwind .radarDisplay {
+  width: 100%;
+  position: relative;
+}
+.wgwind .radarDisplay .wgradar {
+  width: 100%;
+  aspect-ratio: 1.32;
+  border-radius: 0;
+  border: 1px solid #c7d7d75e;
+  display: block;
+}
+.wgwind .radarDisplay strong {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  font-size: 18px;
+  background: #0d1418df;
+  padding: 2px 5px;
+}
+.radarKey {
+  display: grid;
+  grid-template-columns: 0.78fr 1.22fr;
+  gap: 4px 9px;
+  width: 100%;
+}
+.wgwind .radarKey span {
+  color: #efeee8;
+  font: 600 18px/1.1 var(--label);
+  letter-spacing: 0;
+  text-transform: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.radarKey svg,
+.radarKey i {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.radarKey svg {
+  color: #ffbd66;
+  fill: currentColor;
+}
+.radarKey span:nth-child(2) svg {
+  color: #98efff;
+}
+.radarKey span:nth-child(5) svg {
+  color: white;
+}
+.radarKey span:last-child svg {
+  color: #ff8d6b;
+  fill: none;
+  stroke-width: 3;
+}
+.stoneKey {
+  background: #979fa3;
+  border-radius: 50%;
+  scale: 0.86;
+}
+.radarKey i.wallKey {
+  height: 9px;
+  background: #a28a6b;
+  border: 1px solid #f1cd98;
+}
+.wgwind .controls {
+  width: min(calc(100% - 520px), 940px);
+  bottom: 4%;
+  gap: 6px;
+}
+.wgwind .controls > span {
+  justify-self: center;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #0a1117c9 7% 93%,
+    transparent
+  );
+  padding: 3px 24px;
+  line-height: 1.12;
+  font-size: 18px;
+  letter-spacing: 0.015em;
+}
+.wgwind .controls button {
+  background: #0c151be8;
+  border-color: #f4edda55;
+  font-size: 18px;
+}
+.wgwind .controls button.hot {
+  color: #231e1b;
+  background: #ffdda7;
+}
+.wgwind .controls button:hover,
+.wgwind .controls button:focus-visible {
+  background: #fff1d6;
+  color: #161717;
+}
+.wgwind .controls kbd {
+  font-size: 18px;
+  min-width: 23px;
+}
+.wgwind .notice {
+  top: calc(3% + 111px);
+  max-width: min(46%, 610px);
+  font-size: 18px;
+  line-height: 1.27;
+}
+.wgwind .alert {
+  font-size: 19px;
+}
+.wgwind .coach {
+  position: absolute;
+  top: calc(4% + 102px);
+  left: 3%;
+  width: min(270px, 23%);
+  padding: 0 15px 14px;
+  border-left: 3px solid #a6e2ea;
+  background: #0b1920ed;
+  font: 600 18px/1.25 var(--label);
+}
+.coach header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #aae8f2;
+  border-bottom: 1px solid #c0e5f232;
+}
+.wgwind .coach button {
+  font-size: 18px;
+  padding: 4px 5px;
+  min-height: 36px;
+  letter-spacing: 0.05em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.coach strong {
+  display: block;
+  font-size: 22px;
+  margin: 9px 0 4px;
+  color: #ffda99;
+}
+.wgwind .veil:has(.bookLayout) section {
+  width: min(1020px, 100%);
+  gap: 24px;
+}
+.bookHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #dcb67654;
+  padding-bottom: 15px;
+}
+.wgwind .veil .bookHeading h2 {
+  margin: 0;
+}
+.bookHeading small {
+  font-size: 18px;
+  letter-spacing: 0.11em;
+}
+.bookLayout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4%;
+  font: 600 19px/1.32 var(--label);
+}
+.bookLayout b {
+  font-size: 22px;
+}
+.steeringKeys,
+.bindings > div,
+.wasd kbd,
+.bindings kbd {
+  display: flex;
+  align-items: center;
+}
+.steeringKeys {
+  gap: 24px;
+  margin-bottom: 16px;
+}
+.wasd {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  gap: 5px;
+}
+.wasd kbd:first-child {
+  grid-column: 2;
+}
+.wasd kbd:nth-child(2) {
+  grid-column: 1;
+}
+.wasd kbd,
+.bindings kbd {
+  font: 600 18px var(--label);
+  justify-content: center;
+  border: 1px solid #efdebb85;
+  border-bottom-width: 3px;
+  background: #222a2e;
+  color: #ffdfa6;
+  border-radius: 4px;
+}
+.wasd kbd {
+  height: 45px;
+  gap: 2px;
+}
+.wasd svg {
+  width: 16px;
+}
+.bindings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 20px;
+}
+.bindings > div {
+  border-top: 1px solid #f6dfb52b;
+  gap: 12px;
+  padding: 9px 0;
+}
+.bindings kbd {
+  width: 58px;
+  height: 32px;
+  flex: none;
+}
+.rules {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.rules > div {
+  display: flex;
+  gap: 15px;
+}
+.rules svg {
+  color: var(--sand);
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.wgwind .veil .rules p {
+  font:
+    500 18px/1.35 Barlow,
+    sans-serif;
+  margin: 5px 0 0;
+  color: #e3e4df;
+}
+.wgwind .veil.wgmap section {
+  width: min(1240px, 100%);
+}
+.wgwind .surveyBox {
+  width: min(100%, 73vh);
+}
+.wgwind .surveyBox .units {
+  margin: 9px 0 4px;
+  padding-top: 8px;
+  border-top: 1px solid #e9c88f44;
+  font: 600 18px/1.18 var(--label);
+  color: #ffda99;
+}
+.wgwind .surveyBox .surveyHint {
+  margin: 0;
+}
+.wgwind .veil .routeInfo .choices em {
+  font-size: 16px;
+  letter-spacing: 0.025em;
+}
+.wgwind .veil .routeInfo .choices button[data-preview="true"] {
+  border-color: #ffce83;
+  box-shadow: inset 3px 0 #ffce83;
+}
+.wgwind .veil .routeInfo .choices button b {
+  font-size: 19px;
+}
+.wgwind .veil .routeInfo .advice {
+  min-height: 3.6em;
+  margin: 0;
+}
+@media (min-width: 851px) and (pointer: fine) {
+  .wgwind .touch.drivePad {
+    right: auto;
+    left: 3%;
+    bottom: calc(4% + 208px);
+  }
+}
+@media (max-height: 760px) and (min-width: 941px) {
+  .wgwind .veil .routeInfo .choices button {
+    min-height: 112px;
+  }
+  .wgwind .veil .routeInfo .advice {
+    line-height: 1.13;
+  }
+  .wgwind .wgorders {
+    padding-top: 4px;
+  }
+}
+@media (max-width: 1060px) {
+  .wgwind .controls {
+    width: 56%;
+  }
+  .wgwind .wgreadings {
+    width: 175px;
+    padding-inline: 9px;
+  }
+  .wgwind .scope {
+    width: 175px;
+  }
+  .radarKey {
+    gap: 4px;
+  }
+  .wgwind .radarKey span {
+    gap: 4px;
+  }
+  .wgwind .veil .bookLayout {
+    gap: 20px;
+  }
+  .bookHeading small {
+    display: none;
+  }
+  .wgwind .veil .bindings {
+    gap: 0 8px;
+  }
+  .wgwind .veil .bindings > div {
+    gap: 6px;
+  }
+}
+@media (max-width: 850px), (max-height: 590px) {
+  .wgwind .controls {
+    bottom: 68px;
+    width: 80%;
+  }
+  .wgwind .radarKey {
+    display: none;
+  }
+  .wgwind .scope,
+  .wgwind .wgreadings {
+    bottom: 182px;
+  }
+  .wgwind .scope {
+    width: 126px;
+  }
+  .wgwind .coach {
+    width: min(275px, 44%);
+  }
+  .wgwind .wgorders {
+    min-width: 0;
+  }
+  .wgwind .wgorders strong {
+    font-size: 20px;
+  }
+  .wgwind .wgcompass {
+    width: 26%;
+    font-size: 16px;
+  }
+  .wgwind .missionTime {
+    font-size: 30px;
+    min-width: 0;
+  }
+  .bookLayout {
+    grid-template-columns: 1fr;
+  }
+  .wgwind .veil:has(.bookLayout) {
+    align-items: start;
+  }
+  .wgwind .veil.wgmap section {
+    width: min(680px, 100%);
+  }
+}
+@media (max-width: 620px) {
+  .startRow {
+    flex-direction: column;
+    gap: 5px;
+  }
+  .wgwind button.training,
+  .wgwind .startRow .wglaunch {
+    padding: 8px 11px;
+    min-height: 40px;
+  }
+  .wgwind .wgcompass {
+    top: 12%;
+    width: 44%;
+  }
+  .wgwind .coach {
+    top: 25%;
+  }
+  .wgwind .controls {
+    width: 98%;
+  }
+  .wgwind .steeringKeys {
+    flex-wrap: wrap;
+  }
+  .bindings {
+    grid-template-columns: 1fr;
+  }
+}

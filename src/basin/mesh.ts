@@ -1,4 +1,5 @@
 import * as T from "three";
+import { grades } from "./lighting";
 import { rigs } from "./progress";
 import { height, rocks as stones, veins as seams } from "./sim";
 const { sin, cos, PI, sqrt, abs, max, min } = Math;
@@ -141,11 +142,18 @@ const iron = 0x514945,
   rust = 0xa26337,
   black = 0x2c2a29,
   bulb = 0xffb257;
-export function terrain(veins = seams, rocks = stones, area = 0) {
+export function terrain(
+  veins = seams,
+  rocks = stones,
+  area = 0,
+  startX = -528,
+  startZ = -100,
+  span = Infinity,
+) {
   const m = new Shape();
-  // Dense mesh under the tires, longer triangles on the horizon
-  for (let z = -100; z < 630; z += 6)
-    for (let x = -408; x < 408; x += 6) {
+  const grade = grades[area];
+  for (let z = startZ; z < min(816, startZ + span); z += 6)
+    for (let x = startX; x < min(528, startX + span); x += 6) {
       const a: V = [x, height(x, z), z],
         b: V = [x, height(x, z + 6), z + 6],
         c: V = [x + 6, height(x + 6, z + 6), z + 6],
@@ -153,6 +161,10 @@ export function terrain(veins = seams, rocks = stones, area = 0) {
       const start = m.c.length;
       m.face(a, b, c, d, 0xffffff, 1, 9);
       for (const [i, [u, _, v]] of [a, b, c, d].entries()) {
+        // Keep a single projection over every dune slope for ground decals.
+        const uv = (start / 3 + i) * 2;
+        m.uv[uv] = u / 9;
+        m.uv[uv + 1] = (u + v) / 9;
         const court = v >= 0 && v <= 60 && abs(u) < 24;
         const seam =
           min(...veins.map((f) => Math.hypot(f.x - u, f.z - v))) +
@@ -166,39 +178,35 @@ export function terrain(veins = seams, rocks = stones, area = 0) {
           max(0, min(1, (abs(u) - 5) / 11)) *
           max(0, min(1, (78 - v) / 14)) *
           max(0, min(1, (v + 11) / 9));
-        const ao = max(
-          0,
-          ...rocks.map(([rx, rz, r]) =>
-            min(
-              1,
-              (r * 1.55 - Math.hypot(u - rx - r * 0.85, v - rz - r * 0.22)) /
-                (r * 0.66),
-            ),
-          ),
-        );
-        const slope = (height(u + 1, v - 0.4) - height(u - 1, v + 0.4)) * 0.5;
+        // Project a softened shadow away from the eclipse, widening the penumbra with distance.
+        let ao = 0;
+        for (const [rx, rz, r] of rocks) {
+          const x = u - rx,
+            z = v - rz;
+          const along = 0.21 * x - 0.978 * z,
+            across = 0.978 * x + 0.21 * z;
+          if (along < -r || along > r * 4.4 || abs(across) > r * 1.55) continue;
+          const blur = 0.24 + 0.13 * max(0, along / r);
+          const edge = 1 - Math.hypot(across / r, (along / r - 1.52) / 2.43);
+          ao = max(ao, min(1, edge / blur + 0.34));
+        }
+        const slope =
+          (height(u + 0.21, v - 0.978) - height(u - 0.21, v + 0.978)) * 0.5;
         const light =
-          (0.93 +
-            min(0.26, slope * 0.57) +
-            0.049 * sin(u * 0.15 + v * 0.06) +
-            0.045 * sin(u * 0.23 + v * 0.3)) *
-          (1 - 0.5 * ao) *
-          (1 - 0.4 * shade);
-        const clr = court
-          ? [114, 104, 92]
-          : [234 - 14 * ore, 207 - 94 * ore, 172 - 133 * ore];
-        for (let k = 0; k < 3; k++)
+          1 +
+          min(0.23, slope * 0.92) +
+          0.037 * sin(u * 0.15 + v * 0.06) +
+          0.025 * sin(u * 0.23 + v * 0.3);
+        for (let k = 0; k < 3; k++) {
+          const color = court
+            ? [119, 110, 97][k]
+            : grade.sand[k] * (1 - ore) + [255, 119, 29][k] * ore;
+          const shaded = court
+            ? 0.47 * shade
+            : Math.min(0.82, 0.73 * ao + 0.38 * shade);
           m.c[start + i * 3 + k] =
-            clr[k] *
-            light *
-            [
-              [1, 0.98, 0.91],
-              [1.07, 0.81, 0.64],
-              [0.88, 0.87, 0.87],
-              [0.7, 0.87, 1.15],
-              [1.04, 1.16, 1.38],
-              [0.91, 0.77, 0.79],
-            ][area][k];
+            color * light * (1 - shaded) + grade.shade[k] * shaded;
+        }
       }
     }
   return m;
@@ -207,6 +215,20 @@ export function castle() {
   seed = 483;
   const m = new Shape(),
     b = m.box.bind(m);
+  // Recessed joints divide the depot floor into precast slabs.
+  for (let x = -20; x < 20; x += 4)
+    for (let z = 0; z < 60; z += 5) {
+      const y = 0.013;
+      const shade = 0.76 + 0.065 * sin(29 * x + z) - (0.18 * abs(x + 2)) / 20;
+      m.face(
+        [x, y, z],
+        [x, y, z + 4.945],
+        [x + 3.96, y, z + 4.945],
+        [x + 3.96, y, z],
+        0x837568,
+        shade,
+      );
+    }
   for (const s of [-1, 1]) {
     for (let i = 0; i < 15; i++) {
       const x = s * (22 + i * 18),
@@ -305,11 +327,37 @@ export function castle() {
       b(s * 19, 10, z, 6, 1.2, 10, black);
       for (let k = 0; k < 3; k++)
         b(s * 16.3, 10.6 + k * 0.45, z, 0.11, 0.13, 10, rust);
-      b(s * 18, 14, z + 0.5, 0.28, 15, 3, 0x942815);
-      b(s * 18, 10, z + 0.5, 0.31, 0.42, 3, 0xe3b467);
-      b(s * 18, 13, z + 0.5, 0.32, 4, 0.18, 0xe3b467);
-      for (let k = 0; k < 3; k++)
-        b(s * (16 + k * 0.5), 1, 14 + j * 8, 2.3, 2 + k * 0.55, 3, 0x857157);
+      // Pleated vertical standards facing the gate and catwalk handrails.
+      for (let k = 0; k < 10; k++) {
+        const X = (j: number) => s * (12 + j * 0.42),
+          Z = (j: number) => z + 0.17 * sin(1.33 * j);
+        const cloth = (a: number, lo: number, hi: number, col: number) => {
+          const drop = (q: number) =>
+            lo - (lo === 6 ? 1.9 * Math.sin((PI * q) / 10) : 0);
+          m.face(
+            [X(a), drop(a), Z(a)],
+            [X(a + 1), drop(a + 1), Z(a + 1)],
+            [X(a + 1), hi, Z(a + 1)],
+            [X(a), hi, Z(a)],
+            col,
+            0.8 + 0.18 * sin(1.33 * a),
+          );
+        };
+        const trim = k === 0 || k === 9;
+        cloth(k, 6, 9, trim ? 0xd29245 : 0x832916);
+        cloth(k, 9, 9.25, 0xffc474);
+        cloth(k, 9.25, 17.5, trim || k === 4 || k === 5 ? 0xe3ac55 : 0x8d2a17);
+      }
+      b(s * 14, 17.6, z, 5.1, 0.25, 0.38, iron);
+      for (let k = 0; k < 6; k++)
+        b(s * 16.3, 11, z + k * 1.7 - 4, 0.12, 1.3, 0.14, iron);
+      for (let k = 0; k < (j % 3) + 1; k++) {
+        const cx = s * (16.4 + k * 0.48),
+          cz = 14 + j * 8;
+        b(cx, 1 + 2 * k, cz, 2.65, 1.96, 3, 0x80684f);
+        for (const q of [-1, 1])
+          b(cx + q * 1.08, 1 + 2 * k, cz, 0.18, 2, 3.08, iron);
+      }
     }
     for (let j = -3; j <= 12; j++) {
       b(8 * s, 0.04, 5 * j, 0.13, 0.07, 3.6, 0xf9b55b, 0.88);
@@ -346,7 +394,7 @@ export function castle() {
   }
   return m;
 }
-export function valley(rocks = stones) {
+export function valley(rocks = stones, horizon = true) {
   const m = new Shape();
   function crag(x: number, z: number, r: number, h: number) {
     const y = height(x, z) - 1;
@@ -378,6 +426,39 @@ export function valley(rocks = stones) {
         for (let l = 0; l < 3; l++) {
           const low = levels[l],
             up = levels[l + 1];
+          if (l === 1 && !horizon) {
+            const point = (idx: number, d: number): V => {
+              const u = low[idx],
+                v = up[idx];
+              const k = d + 0.034 * sin(idx * 3.16 + d * 3);
+              const ledge = 1 + 0.035 * sin(39 * d);
+              return [
+                X + (u[0] + (v[0] - u[0]) * k - X) * ledge,
+                u[1] + (v[1] - u[1]) * k,
+                Z + (u[2] + (v[2] - u[2]) * k - Z) * ledge,
+              ];
+            };
+            const cuts = [0.28, 0.33, 0.47, 0.72, 0.77, 0.83, 1];
+            let a = low[i],
+              b = low[k];
+            cuts.forEach((f, t) => {
+              const c = f === 1 ? up[i] : point(i, f),
+                d = f === 1 ? up[k] : point(k, f);
+              m.face(
+                a,
+                c,
+                d,
+                b,
+                [
+                  0x594841, 0x34282a, 0x534139, 0x473738, 0x775749, 0x3e3031,
+                  0x665345,
+                ][t],
+              );
+              a = c;
+              b = d;
+            });
+            continue;
+          }
           m.face(
             low[i],
             up[i],
@@ -392,13 +473,14 @@ export function valley(rocks = stones) {
     }
   }
   rocks.forEach(([x, z, r]) => crag(x, z, r, r * 0.79));
+  if (!horizon) return m;
   for (let i = 0; i < 44; i++) {
     const a = (i * PI) / 22;
-    crag(484 * cos(a), 245 + 466 * sin(a), 38 + rand() * 39, 12 + rand() * 45);
+    crag(640 * cos(a), 335 + 606 * sin(a), 38 + rand() * 39, 12 + rand() * 45);
   }
   for (let i = 0; i < 920; i++) {
-    const x = rand() * 730 - 365,
-      z = rand() * 644 - 67,
+    const x = rand() * 940 - 470,
+      z = rand() * 825 - 67,
       r = 0.1 + rand() ** 4 * 0.94;
     if (abs(x) < 23 && z < 65) continue;
     m.box(
@@ -418,14 +500,68 @@ export function valley(rocks = stones) {
 export function mine() {
   const m = new Shape();
   for (const s of [-1, 1]) {
-    const x = 13 * s;
-    m.ring(x, 5, 0, 0.38, 0.38, 15, iron, 1, 8, 0.53);
-    m.box(x, 11, 0, 2, 0.32, 2, black);
-    m.ring(x, 11.84, 0, 0.55, 0.55, 1.42, bulb, 1, 8, 1, 1.6);
-    m.box(x, 12.6, 0, 1.3, 0.2, 1.3, iron);
-    for (let j = 0; j < 3; j++)
-      m.box(x, 9 + j * 0.62, 0, 0.62, 0.26, 0.62, rust);
-    m.box(x, 8, 0, 1.9, 3, 0.15, rust);
+    const x = 15 * s;
+    m.ring(x, 1.1, 0, 0.4, 0.4, 3.9, iron, 1, 8, 0.42);
+    m.ring(x, 3.04, 0, 0.25, 0.25, 0.44, bulb, 1, 8, 1, 1.65);
+    m.box(x, 2.54, 0, 0.7, 0.24, 0.7, black);
+  }
+  return m;
+}
+// Low outcrops hug the actual field, with separate points catching the sun.
+export function crystals(x: number, z: number) {
+  const m = new Shape();
+  for (let i = 0; i < 85; i++) {
+    const a = i * 2.4,
+      r = 3 + 13 * Math.sqrt(rand()),
+      u = x + r * cos(a),
+      v = z + r * sin(a);
+    const Y = height(u, v);
+    for (let j = 0; j < 3; j++) {
+      const w = 0.12 + rand() * 0.45,
+        h = (0.2 + rand() * 0.67) * (j === 0 ? 1.5 : 0.85);
+      const base = (k: number): V => [
+        u + j * 0.37 + w * cos(k * PI * 0.5),
+        Y - 0.32,
+        v + w * sin(k * PI * 0.5),
+      ];
+      const tip: V = [u + 0.32 + j * 0.37, Y + h, v - 0.18];
+      for (let k = 0; k < 4; k++)
+        m.face(
+          base(k),
+          base(k + 1),
+          tip,
+          tip,
+          [0xffc156, 0xbc5018, 0xf98b28, 0xffdf80][k],
+          0.72 + 0.59 * rand(),
+        );
+    }
+  }
+  return m;
+}
+export function auger() {
+  const m = new Shape();
+  m.ring(0, 1.25, 0, 0.19, 0.19, 2.65, iron, 1);
+  for (let i = 0; i < 48; i++) {
+    const v = (k: number, r: number): V => [
+      cos(k * 0.39) * r,
+      0.043 * k,
+      sin(k * 0.39) * r,
+    ];
+    m.face(
+      v(i, 0.17),
+      v(i, 0.5),
+      v(i + 1, 0.5),
+      v(i + 1, 0.17),
+      0xf29b37,
+      0.82 + 0.23 * cos(i * 0.39),
+    );
+    m.face(
+      v(i, 0.5),
+      v(i, 0.5).map((x, j) => (j === 1 ? x + 0.09 : x)) as V,
+      v(i + 1, 0.5).map((x, j) => (j === 1 ? x + 0.09 : x)) as V,
+      v(i + 1, 0.5),
+      0xa7602d,
+    );
   }
   return m;
 }
@@ -452,6 +588,10 @@ export function vehicle(index = 0) {
     for (let j = 0; j < 6; j++)
       b(s * 1.7, 0.23 + j * 0.22, -2.89, 0.14, 0.106, 0.094, iron);
   }
+  b(-2.37, 2.78, -0.83, 1.67, 0.35, 0.87, iron);
+  r(-2.95, 2.68, -0.83, 0.51, 0.51, 0.87, paint, 1, 12);
+  for (const y of [2.36, 2.72, 3.05])
+    r(-2.95, y, -0.83, 0.53, 0.53, 0.08, black, 1, 12);
   b(0, 1.16, 0, 3.62, 1.07, 5.65, black);
   b(0, 1.92, 0, 4.35, 0.44, 6.1, paint);
   b(0, 2.32, -0.4, 3.73, 1.36, 4.81, paint);
@@ -509,6 +649,28 @@ export function vehicle(index = 0) {
   for (let j = 0; j < 5; j++)
     r(1, 3.6, 2.51 + j * 0.13, 0.34, 0.34, 0.08, iron);
   for (const side of [-1, 1]) {
+    if (index === 4) {
+      // Paired swept radiators and a narrow dorsal fairing.
+      for (let k = 0; k < 5; k++)
+        b(
+          side * 1.81,
+          2.73 + k * 0.2,
+          -1.95 + k * 0.22,
+          0.27,
+          0.12,
+          2.1 - k * 0.15,
+          k === 4 ? 0xe6be78 : paint,
+          1,
+          0.3 * side,
+        );
+      b(side * 1.81, 3.32, -1.58, 0.12, 1.57, 0.53, paint, 1, 0.29 * side);
+    }
+    if (index === 5) {
+      b(side * 1.75, 2.7, -1.33, 1.03, 1.36, 3.22, paint);
+      for (let k = 0; k < 5; k++)
+        b(side * 1.75, 3.4, -2.73 + k * 0.68, 1.16, 0.15, 0.17, iron);
+      b(side * 1.75, 3.06, -2.96, 0.85, 0.15, 0.09, 0xffc268);
+    }
     if (index === 1)
       b(side * 1.78, 3.28, -2.4, 0.14, 1.5, 1.58, paint, 1, 0.4 * side);
     if (index === 2) r(side * 1.8, 2.72, -0.8, 0.55, 0.55, 3.32, paint, 2, 14);
@@ -590,7 +752,7 @@ export function limb(leg: boolean) {
 }
 export function segment(head: boolean) {
   const m = new Shape(),
-    n = 20;
+    n = head ? 40 : 20;
   m.ring(0, 0, 0, 5, 5, 3.9, 0x705445, 2, n, 0.91);
   for (let i = 0; i < n; i++) {
     const p = (j: number, r: number, z: number): V => [
@@ -605,20 +767,47 @@ export function segment(head: boolean) {
       p(i, 4.72, 1.8),
       i % 3 ? 0x675349 : 0x8e7967,
     );
+    if (i % 2 === 0) {
+      const scale = head ? 1.5 : 1;
+      const tip = p(i + 0.58, 5.5 + scale * (0.57 + 0.74 * rand()), -2.7);
+      m.face(p(i, 5.52, -2), p(i + 1, 5.52, -2), tip, tip, 0x937356, 0.85);
+      m.face(p(i + 0.5, 4.9, 1.3), p(i, 5.52, -2), tip, tip, 0x382928, 0.85);
+      m.face(
+        p(i + 1, 5.52, -2),
+        p(i + 0.5, 4.9, 1.3),
+        tip,
+        tip,
+        0x654534,
+        0.85,
+      );
+    }
     if (head) {
+      if (i % 5 === 0) {
+        // Eight hooked exterior jaws frame the recessed rings of teeth.
+        const root = p(i + 1, 5.45, 1.2),
+          elbow = p(i + 1.6, 5.7, 4.3);
+        const left = p(i, 4.8, 3.1),
+          right = p(i + 2.4, 4.8, 3.1);
+        const tip = p(i + 2.35, 3.45, 6.3);
+        m.face(root, left, elbow, elbow, 0x9b6841, 0.78);
+        m.face(root, elbow, right, right, 0x503428, 0.88);
+        m.face(left, elbow, tip, tip, 0xffd39a, 0.86);
+        m.face(elbow, right, tip, tip, 0xa5704a, 0.91);
+      }
       m.face(
         p(i, 4.9, 1.8),
         p(i + 1, 4.9, 1.8),
         p(i + 1, 4.7, 3.4),
         p(i, 4.7, 3.4),
-        0x674939,
+        0x442923,
       );
       m.face(
         p(i, 4.7, 3.4),
         p(i + 1, 4.7, 3.4),
         p(i + 1, 3.99, 3.45),
         p(i, 3.99, 3.45),
-        0xae8370,
+        0x995339,
+        1,
       );
       m.face(
         p(i, 4, 3.45),
@@ -631,7 +820,7 @@ export function segment(head: boolean) {
     }
   }
   if (head) {
-    m.ring(0, 0, 2.06, 4.41, 4.41, 0.46, 0x1a0d0c);
+    m.ring(0, 0, 2.06, 4.41, 4.41, 0.46, 0x160905, 2, 40, 1, 1);
     for (let j = 0; j < 3; j++)
       for (let i = 0; i < 38; i++) {
         const t = (i * PI) / 19 + j * 0.33,
@@ -648,7 +837,7 @@ export function segment(head: boolean) {
           v(t + 0.15, r, z),
           tip,
           tip,
-          0xb48459,
+          0xfbc47f,
           0.82 - j * 0.18,
         );
       }

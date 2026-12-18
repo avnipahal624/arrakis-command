@@ -1,0 +1,610 @@
+.wgwind .veil:is(.worldView, .wgmap) {
+  background: #0e1418f7;
+  padding: clamp(12px, 3vh, 44px) 4vw;
+  touch-action: pan-y;
+}
+.wgwind .veil:is(.worldView, .wgmap) section {
+  width: min(1240px, 92vw);
+  min-width: 0;
+  gap: clamp(12px, 2.2vh, 24px);
+}
+.mapTitle,
+.mapTitle > div,
+.regionList em,
+.mapKey,
+.surveyKey,
+.surveyKey span,
+.routeTarget,
+.routeInfo b {
+  display: flex;
+  align-items: center;
+}
+.mapTitle,
+.routeTarget {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.wgwind .veil .mapTitle h2 {
+  font:
+    500 clamp(27px, 4.6vh, 46px)/1.15 Barlow,
+    sans-serif;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+.mapTitle > div,
+.mapKey,
+.regionList em,
+.routeInfo em,
+.north,
+.ruler {
+  font: 600 15px var(--label);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--sand);
+  gap: 16px;
+}
+.mapTitle > div span + span {
+  border-left: 1px solid #ffdda552;
+  padding-left: 16px;
+}
+.mapTitle progress {
+  height: 8px;
+  width: clamp(70px, 10vw, 145px);
+}
+.worldLayout,
+.routeLayout {
+  display: grid;
+  align-items: center;
+  gap: clamp(18px, 2.6vw, 54px);
+  grid-template-columns: 1.22fr 1fr;
+}
+.worldPlate,
+.surveyPlate {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #232827;
+  border: 1px solid #c7ae837a;
+}
+.worldPlate {
+  height: 100%;
+  min-height: 400px;
+}
+.wgwind canvas.landform,
+.trails,
+.geoGrid,
+.survey {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.landform,
+.geoGrid,
+.trails {
+  pointer-events: none;
+}
+.geoGrid {
+  background-image:
+    linear-gradient(90deg, #f9db9e19 1px, transparent 1px),
+    linear-gradient(#f9db9e19 1px, transparent 1px),
+    linear-gradient(
+      0deg,
+      #091115d9,
+      transparent 20%,
+      transparent 80%,
+      #10161c50
+    );
+  background-size:
+    10% 12.5%,
+    10% 12.5%,
+    100% 100%;
+}
+.trails {
+  fill: none;
+}
+.north,
+.ruler {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  top: 4.5%;
+  left: 4.7%;
+  font-size: 14px;
+  color: #ffefd5;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+  gap: 3px;
+}
+.north svg {
+  width: 20px;
+  height: 24px;
+}
+.wgwind .veil :is(.worldPlate, .surveyPlate) button:is(.station, .beacon) {
+  border: none;
+  position: absolute;
+  translate: -50% -50%;
+  padding: 0;
+  width: 46px;
+  height: 46px;
+  min-height: 0;
+  justify-content: center;
+  background: transparent;
+  box-shadow: none;
+  color: white;
+  letter-spacing: 0;
+  z-index: 1;
+}
+.station strong,
+.beacon strong {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #121b20;
+  border: 1.5px solid #f8e9d0;
+  box-shadow: 0 2px 10px #0009;
+  font: 600 18px var(--label);
+}
+.wgwind .veil button.station span,
+.wgwind .veil button.beacon span {
+  position: absolute;
+  top: 96%;
+  color: #ffefd5;
+  white-space: nowrap;
+  letter-spacing: 0.015em;
+  font: 600 clamp(16px, 1.24vw, 20px)/1.1 var(--label);
+  text-shadow:
+    0 1px 2px #050808,
+    0 0 5px black;
+  background: #10171acf;
+  padding: 3px 7px;
+  border-radius: 2px;
+}
+.wgwind .station strong svg {
+  width: 16px;
+  height: 16px;
+}
+.station.lit strong,
+.station[aria-pressed="true"] strong {
+  outline: 1px solid #ffcf83;
+  outline-offset: 5px;
+}
+.wgwind .veil button.station[aria-pressed="true"] strong {
+  background: #ffcb7e;
+  color: #15181a;
+  border-color: #ffe2ac;
+  box-shadow: 0 0 22px #ffae4088;
+}
+.wgwind .veil button.station[aria-pressed="true"] span,
+.wgwind .veil button.beacon[aria-pressed="true"] span {
+  background: #ffd190;
+  color: #191b1b;
+  text-shadow: none;
+}
+.wgwind .veil .station.lit span {
+  outline: 1px solid #ffda90;
+}
+.mapKey {
+  position: absolute;
+  bottom: 4%;
+  left: 5%;
+  font-size: 13px;
+  gap: 8px;
+  letter-spacing: 0.085em;
+  color: #fff4de;
+}
+.mapKey i {
+  width: 11px;
+  height: 11px;
+  background: var(--sand);
+  border-radius: 50%;
+}
+.mapKey svg {
+  width: 15px;
+  height: 15px;
+  margin-left: 12px;
+}
+.regionList {
+  display: grid;
+  gap: clamp(6px, 1.05vh, 12px);
+}
+.wgwind .veil .regionList button {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  justify-content: stretch;
+  align-content: center;
+  gap: 13px;
+  padding: clamp(9px, 1.7vh, 18px) 16px;
+  text-align: left;
+  background: #151d21;
+  border-color: #ffffff24;
+  min-height: 66px;
+}
+.wgwind .veil .regionList button[aria-pressed="true"] {
+  background: linear-gradient(105deg, #ffb65b24, #ffbc6b0b);
+  border-color: #ffce8c;
+  box-shadow: inset 3px 0 #ffce8c;
+}
+.wgwind .veil .regionList button.lit {
+  border-color: #efc489;
+}
+.wgwind .veil .regionList button[aria-disabled="true"] {
+  cursor: help;
+}
+.wgwind .veil .regionList button b {
+  display: block;
+  letter-spacing: 0.08em;
+  font: 600 18px var(--label);
+}
+.wgwind .veil .regionList button[aria-disabled="true"] b {
+  color: #ecdfcb;
+}
+.wgwind .veil .regionList button span {
+  display: block;
+  color: #ccd1d1;
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.wgwind .regionList button > svg {
+  height: 23px;
+  width: 23px;
+}
+.regionList em,
+.routeInfo em {
+  gap: 6px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  font-style: normal;
+}
+.regionList button[aria-disabled="true"] em {
+  color: #b6c1c6;
+}
+.wgwind .regionList button em svg {
+  height: 14px;
+  width: 14px;
+}
+.wgwind .worldView section > .row {
+  justify-content: space-between;
+}
+.wgwind .worldView section > .row button {
+  padding: 11px 22px;
+}
+.routeLayout {
+  grid-template-columns: minmax(0, 1.06fr) minmax(480px, 1fr);
+}
+.surveyBox {
+  width: min(100%, 76vh);
+  justify-self: center;
+}
+.surveyPlate {
+  aspect-ratio: 990/865;
+}
+.survey {
+  cursor: crosshair;
+}
+.wgwind .surveyPlate .north {
+  left: 1%;
+  top: 1.5%;
+  border-radius: 3px;
+  padding: 3px;
+  background: #0e151bdb;
+}
+.ruler {
+  left: auto;
+  top: auto;
+  right: 6%;
+  bottom: 5%;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+
+  border-bottom: 2px solid;
+  padding: 0 0 4px;
+}
+.ruler:before,
+.ruler:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 5px;
+  background: currentColor;
+}
+.ruler:before {
+  left: 0;
+}
+.ruler:after {
+  right: 0;
+}
+.wgwind .veil .surveyPlate button.beacon {
+  width: 32px;
+  height: 32px;
+}
+.beacon strong {
+  background: #191b1e;
+  width: 28px;
+  height: 28px;
+  border-color: #ffc06a;
+  box-shadow: 0 0 18px #ffa92866;
+}
+.beacon.here strong {
+  background: none;
+}
+.wgwind .beacon strong svg {
+  fill: #ffc36a;
+  color: #ffc36a;
+  width: 16px;
+  height: 16px;
+}
+.wgwind .beacon.depot svg {
+  fill: none;
+  color: #abedff;
+}
+.beacon.depot strong {
+  border-color: #a3eaff;
+}
+.beacon.empty strong {
+  filter: grayscale(1);
+}
+.beacon:hover strong,
+.beacon[aria-pressed="true"] strong {
+  outline: 1px solid #ffdb94;
+  outline-offset: 4px;
+}
+.wgwind .veil button.beacon span {
+  top: auto;
+  bottom: 110%;
+  font-size: clamp(15px, 1.15vw, 18px);
+}
+.wgwind .veil button.beacon.depot span {
+  top: 111%;
+  bottom: auto;
+}
+.surveyKey {
+  justify-content: space-between;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  font-size: 15px;
+  color: #f4ebde;
+}
+.surveyKey span {
+  gap: 5px;
+}
+.surveyKey svg {
+  width: 16px;
+  height: 16px;
+}
+.surveyKey span:first-child svg {
+  fill: #ffc36a;
+  color: #ffc36a;
+}
+.surveyKey span:nth-child(2) {
+  color: #abedff;
+}
+.surveyKey span:nth-child(3) svg,
+.surveyKey span:nth-child(4) svg {
+  color: #dfba91;
+}
+.surveyKey span:nth-child(5) svg {
+  fill: white;
+}
+.surveyKey span:nth-child(6),
+.surveyKey span:last-child {
+  color: #ff9778;
+}
+.surveyKey i {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(#ff5221 10%, #ff522130 78%);
+}
+.surveyHint,
+.routeInfo .advice {
+  font-size: 15px;
+  color: #c4cdd0;
+}
+.blackout {
+  position: absolute;
+  inset: 0;
+  background: #101519db;
+  display: grid;
+  place-items: center;
+  color: var(--sand);
+}
+.routeInfo {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.routeInfo .choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.wgwind .veil .routeInfo .choices button {
+  padding: 10px;
+  gap: 5px;
+  background: #151d21;
+  letter-spacing: 0.06em;
+}
+.wgwind .veil .routeInfo .choices button[aria-pressed="true"] {
+  background: #ffcd8415;
+  border-color: #ffcf8e;
+}
+.wgwind .veil .routeInfo .choices button:hover {
+  border-color: #ffda99;
+}
+.wgwind .veil .routeInfo button span {
+  font-size: 15px;
+  line-height: 1.2;
+  color: #efe9df;
+}
+.routeInfo .choices b {
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 17px;
+}
+.routeInfo em {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: #ffd698;
+}
+.routeTarget {
+  margin-top: 5px;
+  min-height: 27px;
+}
+.routeTarget b {
+  font-size: 19px;
+}
+.routeInfo .paths {
+  margin: 0;
+  gap: 8px;
+}
+.routeInfo .paths b {
+  gap: 10px;
+}
+.paths b i {
+  width: 32px;
+  border-top: 3px dashed #ffd173;
+}
+.paths button + button b i {
+  border-top: 3px solid #61ece7;
+}
+.wgwind .veil .routeInfo .paths button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.wgwind .veil .routeInfo .paths button + button[aria-pressed="true"] {
+  border-color: #61ece7;
+  background: #61ece710;
+}
+.wgwind .veil .routeInfo .advice {
+  margin: 0;
+  border-top: 1px solid #ffffff26;
+  padding-top: 10px;
+  line-height: 1.4;
+}
+.routeInfo .reason {
+  font-size: 16px;
+  color: #f5e1bc;
+}
+.wgwind .veil .routeInfo .row button {
+  padding: 10px 14px;
+  letter-spacing: 0.06em;
+  justify-content: center;
+  flex: 1;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .worldLayout {
+    grid-template-columns: 1fr 1fr;
+  }
+  .wgwind .veil .regionList button {
+    padding: 10px;
+    gap: 8px;
+  }
+  .routeLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(436px, 1fr);
+  }
+  .wgwind .veil .routeInfo .row button {
+    padding: 8px 9px;
+  }
+  .surveyKey {
+    justify-content: center;
+  }
+  .wgwind .veil button.station span {
+    font-size: 15px;
+  }
+}
+@media (max-width: 940px) {
+  .worldLayout,
+  .routeLayout {
+    grid-template-columns: 1fr;
+  }
+  .worldPlate {
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 1.45;
+  }
+  .surveyBox {
+    width: 100%;
+  }
+  .wgwind .veil:is(.worldView, .wgmap) section {
+    width: min(680px, 92vw);
+  }
+  .wgwind .veil:is(.worldView, .wgmap) {
+    align-items: start;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 560px) {
+  .worldPlate {
+    aspect-ratio: 1.04;
+  }
+  .station strong {
+    width: 26px;
+    height: 26px;
+  }
+  .wgwind .veil button.station span {
+    font-size: 14px;
+    top: 88%;
+    padding: 3px 4px;
+  }
+  .mapTitle > div {
+    font-size: 13px;
+    gap: 9px;
+  }
+  .mapTitle > div span + span {
+    padding-left: 9px;
+  }
+  .mapKey {
+    font-size: 12px;
+  }
+  .wgwind .veil .regionList button > svg {
+    display: none;
+  }
+  .wgwind .veil .regionList button {
+    grid-template-columns: 1fr auto;
+  }
+  .wgwind .veil .routeInfo .choices button {
+    padding: 8px;
+  }
+  .wgwind .veil .routeInfo button span {
+    font-size: 14px;
+  }
+  .wgwind .veil button.beacon span {
+    font-size: 14px;
+    padding: 2px 4px;
+  }
+  .wgwind .veil .routeInfo .row button {
+    font-size: 14px;
+  }
+  .wgwind .veil .routeInfo .paths button {
+    padding: 8px;
+  }
+  .wgwind .veil .routeInfo .choices b {
+    font-size: 16px;
+  }
+  .surveyKey {
+    gap: 6px 12px;
+    font-size: 14px;
+  }
+  .ruler {
+    font-size: 10px;
+  }
+  .wgwind .veil .regionList button span {
+    font-size: 14px;
+  }
+}
+.wgwind .worldView .mapTitle > div {
+  white-space: nowrap;
+  flex-wrap: wrap;
+}
+.wgwind .worldView .mapTitle progress {
+  width: clamp(65px, 10vw, 145px);
+}

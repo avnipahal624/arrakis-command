@@ -1,0 +1,225 @@
+/* Nine destinations stay visible beside the relief at projector height. */
+.wgwind .worldView .regionList {
+  gap: clamp(4px, 0.7vh, 8px);
+}
+.wgwind .worldView .regionList button {
+  padding: 4px 12px;
+  min-height: clamp(52px, 7.5vh, 72px);
+}
+.wgwind .worldView .regionList button span {
+  font: 500 18px/1.1 var(--label);
+  margin-top: 1px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.wgwind .worldView .regionList em {
+  font-size: 16px;
+}
+.wgwind .worldView .mapTitle > div {
+  font-size: 18px;
+}
+.wgwind .worldView .worldPlate .station span {
+  font-size: 18px;
+}
+.wgwind .worldView .worldPlate .station[aria-disabled="true"] strong {
+  background: #201e1e;
+  color: #d4d4d4;
+  border-color: #ded4be88;
+}
+.wgwind .veil.wide section {
+  width: min(1220px, 100%);
+}
+.wgwind .wide .crew {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.wgwind .wide .crew button {
+  grid-template-columns: clamp(76px, 7.5vw, 100px) 1fr;
+  grid-template-rows: auto 1fr auto;
+  padding: 13px;
+  gap: 13px 12px;
+  background: #12191de8;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 1;
+  font-size: 18px;
+}
+.wgwind .wide .crew button[aria-pressed="true"] {
+  background: #29251ef5;
+  border-color: var(--sand);
+}
+.wgwind .crew button .portrait {
+  border: 1px solid #ffe8c22b;
+  align-self: start;
+}
+.wgwind .crew button .specialists {
+  background-image: url(/assets/basin/specialists.webp);
+  background-size: 300% 100%;
+}
+.wgwind .crew button:disabled .portrait {
+  filter: saturate(0.55);
+}
+.wgwind .crew header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wgwind .crew header b {
+  font: 600 21px/1.06 var(--label);
+}
+.wgwind .crew header small {
+  letter-spacing: 0.02em;
+  color: #eee;
+  font: 500 18px/1.15 var(--label);
+}
+.wgwind .crew header em {
+  margin-top: auto;
+  color: #a8ebe1;
+  font: 600 17px/1.2 var(--label);
+}
+.wgwind .crew button:disabled em {
+  color: #c5c9cf;
+}
+.wgwind .wide .crew button > span,
+.wgwind .crew button > strong {
+  grid-column: 1/-1;
+  letter-spacing: 0;
+  line-height: 1.17;
+  font-size: 18px;
+}
+.wgwind .wide .crew button > span {
+  color: #dedbd5;
+  font-weight: 500;
+}
+.wgwind .crew button > strong {
+  border-top: 1px solid #ffdcab30;
+  padding-top: 9px;
+  font-weight: 600;
+  color: #ffdfa3;
+}
+.wgwind .wide .hangar {
+  grid-template-columns: 0.65fr 1.26fr 1fr;
+  gap: 3vw;
+}
+.wgwind .hangar .stack button {
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  padding: 10px 13px;
+}
+.wgwind .hangar .stack:last-child button {
+  padding: 8px 14px;
+  gap: 2px;
+}
+.wgwind .hangar .stack:last-child button span {
+  letter-spacing: 0;
+  font: 500 18px/1.12 var(--label);
+  text-transform: none;
+  color: #acf0dc;
+}
+.wgwind .hangar .stack:last-child button span.cost {
+  color: #ffc193;
+}
+.wgwind .hangar .stack button:disabled {
+  opacity: 1;
+  background: #11181cca;
+  border-color: #ffffff24;
+}
+.wgwind .hangar .turntable {
+  display: block;
+  max-height: clamp(220px, 36vh, 338px);
+  width: 100%;
+  object-fit: contain;
+}
+.wgwind .hangar .specs {
+  padding: 10px 14px;
+  margin: 5px 0 12px;
+  background: #0d151be0;
+  border-top: 1px solid #c5985f;
+}
+.wgwind .hangar .specs > div {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  font: 500 18px/1.36 var(--label);
+}
+.wgwind .hangar .specs > div > * {
+  flex: 1;
+  text-align: right;
+  white-space: nowrap;
+}
+.wgwind .hangar .specs > div > span {
+  text-align: left;
+  color: #d0d6d7;
+}
+.wgwind .hangar .specs strong {
+  font-weight: 600;
+}
+.wgwind .veil .resetConfirm {
+  border: 1px solid #ffb18c7a;
+  padding: 16px;
+  background: #261e19;
+}
+.wgwind .veil .destructive {
+  color: #ffb89d;
+  border-color: #ffb89d;
+}
+.wgwind .veil:is(.wgwon, .wglost) section {
+  width: min(610px, 100%);
+  gap: 12px;
+}
+.wgwind .veil:is(.wgwon, .wglost) p {
+  font-size: 18px;
+  line-height: 1.3;
+  margin: 0;
+}
+.xpSummary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 26px;
+  background: #10171cdf;
+  border-top: 1px solid #e1bb7f;
+  padding: 14px 17px;
+}
+.xpSummary span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font: 500 18px var(--label);
+}
+.wgwind .veil .xpSummary + b {
+  font-size: 20px;
+}
+@media (max-width: 1100px) {
+  .wgwind .wide .crew {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .wgwind .wide .hangar {
+    grid-template-columns: 1fr 2fr;
+  }
+  .wgwind .hangar .stack:last-child {
+    grid-column: 1/-1;
+    grid-template-columns: 1fr 1fr;
+  }
+  .wgwind .hangar .stack:last-child small {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 650px) {
+  .wgwind .wide .crew,
+  .wgwind .wide .hangar,
+  .wgwind .hangar .stack:last-child,
+  .xpSummary {
+    grid-template-columns: 1fr;
+  }
+  .wgwind .worldView .worldPlate .station span {
+    font-size: 13px;
+  }
+  .wgwind .worldView .regionList button {
+    padding: 8px;
+  }
+  .wgwind .hangar .specs > div {
+    font-size: 16px;
+    gap: 6px;
+  }
+}

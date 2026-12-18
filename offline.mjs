@@ -34,6 +34,7 @@ const js = read(index.match(/src="\/([^"]+\.js)"/)[1]).replace(
 if (/<\/script/i.test(js) || /\/assets\//.test(js + css))
   throw Error("External references in offline bundle");
 const result = index
+  .replace("<html ", "<html data-offline ")
   .replace(
     "<head>",
     `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; font-src data:">`,
@@ -44,4 +45,28 @@ const result = index
     () => "<style>" + data + css + "</style>",
   )
   .replace("</body>", () => '<script type="module">' + js + "</script></body>");
-writeFileSync("Arrakis-Command.html", result);
+// Verify both entry points before writing either deliverable.
+const demo = result.replace(
+  "<html data-offline ",
+  "<html data-offline data-demo ",
+);
+if (
+  demo === result ||
+  !result.includes("<html data-offline ") ||
+  !result.includes("connect-src 'none'") ||
+  !result.includes("data:font/woff2;base64,") ||
+  !result.includes("data:image/webp;base64,") ||
+  /<(script|img|link)\b[^>]*\s(?:src|href)=/i.test(result) ||
+  !result.includes('<script type="module">') ||
+  !result.includes("<style>")
+)
+  throw Error(
+    "Expected a standalone page with inline assets and a demo launch flag.",
+  );
+for (const [name, html] of [
+  ["Arrakis-Command.html", result],
+  ["Arrakis-Command-Demo.html", demo],
+]) {
+  writeFileSync(name, html);
+  console.log(name, Buffer.byteLength(html), "bytes");
+}

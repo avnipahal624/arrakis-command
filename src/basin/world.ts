@@ -1,4 +1,6 @@
 import * as T from "three";
+import { Ground, type Track } from "./ground";
+import { grades, breach, spin, ease, FrameCounter } from "./lighting";
 import * as M from "./mesh";
 import { Raster, surface, sky } from "./draw";
 import {
@@ -20,13 +22,21 @@ export function createWorld(
 ) {
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(62, 1, 0.18, 680);
-  scene.fog = new T.Fog(0xdbbfa3, 18, 305);
-  const gl = canvas.getContext("webgl2", { alpha: true, antialias: true });
+  const grade = grades[s.profile.area];
+  const [r, g, b] = grade.fog;
+  const ground = new Ground();
+  const params = new URLSearchParams(location.search);
+  const meter = new FrameCounter();
+  scene.fog = new T.Fog((r << 16) | (g << 8) | b, 12, grade.far);
+  const gl =
+    params.get("renderer") === "cpu"
+      ? null
+      : canvas.getContext("webgl2", { alpha: true, antialias: true });
   const renderer = gl
     ? new T.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
     : null;
-  const cpu = renderer ? null : new Raster(canvas);
-  const clouds = sky(),
+  const cpu = renderer ? null : new Raster(canvas, grade, ground);
+  const clouds = sky(s.profile.area),
     bg = back.getContext("2d")!,
     fx = front.getContext("2d")!;
   const mat = [false, true].map(
@@ -37,6 +47,7 @@ export function createWorld(
         side: T.DoubleSide,
       }),
   );
+  ground.bind(mat[1]);
   const geometries = new Set<T.BufferGeometry>();
   function add(
     m: M.Shape | T.BufferGeometry,
@@ -46,18 +57,31 @@ export function createWorld(
     const geo = m instanceof M.Shape ? m.build() : m;
     geometries.add(geo);
     const obj = new T.Mesh(geo, mat[+sand]);
+    obj.userData.terrain = sand;
     parent.add(obj);
     return obj;
   }
-  add(M.terrain(s.fields, s.barriers, s.profile.area), scene, true);
+  if (cpu) {
+    // Culling 96 m patches avoids projecting the entire desert on a CPU.
+    for (let x = -528; x < 528; x += 96)
+      for (let z = -100; z < 816; z += 96)
+        add(
+          M.terrain(s.fields, s.barriers, s.profile.area, x, z, 96),
+          scene,
+          true,
+        );
+  } else add(M.terrain(s.fields, s.barriers, s.profile.area), scene, true);
   add(M.castle());
-  add(M.valley(s.barriers));
+  // Skip off-screen outcrop groups before transforming vertices in software.
+  for (const rock of s.barriers) add(M.valley([rock], false));
+  add(M.valley([]));
   const towers = s.fields.map((v) => {
     const o = add(M.mine());
-    o.scale.y = 0.64;
+    o.scale.y = 1;
     o.position.set(v.x, height(v.x, v.z), -v.z);
     return o;
   });
+  const ore = s.fields.map((f) => add(M.crystals(f.x, f.z)));
   const car = add(M.vehicle(s.profile.rig)),
     man = add(M.pilot());
   const joints = [-1, 1, -1, 1].map((k, i) => {
@@ -66,25 +90,19 @@ export function createWorld(
     return part;
   });
   for (const k of [-1, 1])
-    for (const v of [16, 37, 44]) {
+    for (const v of [12, 16, 37, 44, 50]) {
       const guard = man.clone();
-      guard.position.set(k * (13 + sin(v)), 0.04, -v);
+      const onDeck = v === 12 || v === 50;
+      guard.position.set(
+        k * (onDeck ? 17.1 : 13 + sin(v)),
+        onDeck ? 10.6 : 0.04,
+        -v,
+      );
       guard.rotation.y = k * 1.56;
       scene.add(guard);
     }
-  const bit = new M.Shape();
-  for (let i = 0; i < 8; i++)
-    bit.box(
-      0.36 * cos(i * 0.78),
-      0.18 * i,
-      0.36 * sin(i * 0.78),
-      0.42,
-      0.21,
-      0.4,
-      0xffb854,
-    );
-  const drill = add(bit, car);
-  drill.position.set(-2.44, -0.2, 0.55);
+  const drill = add(M.auger(), car);
+  let rotor = 0;
   const bin = new M.Shape();
   bin.box(0, 0, 0, 2.52, 0.44, 1.56, 0xff8327, 1.45);
   const load = add(bin, car);
@@ -109,15 +127,15 @@ export function createWorld(
     ];
     shade.face([0, 0, 0], dot(j), dot(j + 1), [0, 0, 0], 0x564536, 1);
   }
-  const shadow = add(shade),
-    foot = add(shadow.geometry);
+  const foot = add(shade);
   foot.scale.set(0.17, 1, 0.27);
-  const tracks: (Point & { yaw: number; t: number; ride: boolean })[] = [];
+  const tracks: Track[] = [];
   let low = s.profile.low,
     adaptive = false,
     slow = 0;
   let last = { x: s.x, z: s.z },
-    n = 0,
+    focus = 0,
+    aim = 0,
     viewYaw = s.yaw,
     h = 1,
     w = 1,
@@ -125,6 +143,7 @@ export function createWorld(
     pitch = 0,
     shake = 0;
   function resize() {
+    meter.reset();
     low = s.profile.low;
     w = canvas.clientWidth;
     h = canvas.clientHeight;
@@ -176,7 +195,8 @@ export function createWorld(
   function glow(x: number, y: number, r: number, color: string, alpha: number) {
     const g = fx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, color);
-    g.addColorStop(1, "transparent");
+    g.addColorStop(0.33, color + "65");
+    g.addColorStop(1, color + "00");
     fx.globalAlpha = alpha;
     fx.fillStyle = g;
     fx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -213,13 +233,14 @@ export function createWorld(
       resize();
     }
     if (low !== s.profile.low) resize();
-    drill.visible = s.mining;
-    drill.rotation.y = age * 17;
+    rotor = spin(rotor, s.mining, dt);
+    drill.position.set(-2.95, 0.63 - (0.87 * rotor) / 19, 0.83);
+    drill.rotation.y += rotor * dt;
     load.visible = s.cargo > 0;
     load.position.set(0, 2.96 + (0.38 * s.cargo) / s.cap, 1.92);
     const rig = riding ? s : s.car;
     place(car, rig, rig.yaw, 0.09 + sin(s.walk * 3) * 0.035);
-    place(shadow, rig, rig.yaw, 0.075);
+
     man.visible = foot.visible = !riding;
     if (!riding) {
       man.position.set(
@@ -252,25 +273,33 @@ export function createWorld(
     }
     if (s.mining && Math.random() < 0.6)
       puff(x + Math.random() * 5 - 2.5, z + 2, 2);
-    towers.forEach((v, i) => (v.visible = s.stocks[i] > 0));
+    towers.forEach((v, i) => {
+      v.visible = ore[i].visible = s.stocks[i] > 0;
+    });
+    while (tracks.length && age - tracks[0].t > 6) tracks.shift();
+    ground.draw(rig, tracks, age, riding, !!cpu);
     thumper.visible = !!s.decoy;
     if (s.decoy) place(thumper, s.decoy, 0, 0.15 * sin(14 * age));
+    const motion = beast ? breach(beast.age, s.eta, s.profile.reduce) : null;
     worm.forEach((part, i) => {
-      part.visible = !!beast;
-      if (!beast) return;
-      const q = beast.heading + sin(age * 1.8 - 0.4 * i) * 0.145,
-        X = beast.x - sin(q) * i * 5.3,
-        Z = beast.z - cos(q) * i * 5.3;
-      part.scale.setScalar(1.63);
+      part.visible = !!beast && beast.age > 0.64 + i * 0.085;
+      if (!beast || !part.visible) return;
+      const k = ease((beast.age - 0.64 - i * 0.085) / 0.85);
+      const q =
+        beast.heading + sin(age * 2 - 0.44 * i) * 0.095 * Math.min(1, i / 5);
+      const X = beast.x - sin(q) * i * 6.2,
+        Z = beast.z - cos(q) * i * 6.2;
+      const lunge = ease((s.eta - 1) / 3);
       const lift =
-        -18 * max(0, 1 - beast.age / 1.35) +
-        sin(2.2 * age - i * 0.55) * 2.5 -
-        1.65 +
-        max(0, 1 - i / 6) * 12.4;
+        -15 +
+        k *
+          (12 +
+            max(0, 1 - i / 5) * (10 + 8 * lunge) +
+            1.9 * sin(3 * age - 0.59 * i));
       part.position.set(X, height(X, Z) + lift, -Z);
-      part.rotation.set(0.31 * cos(age * 2.2 - 0.55 * i), -q, 0, "YXZ");
-      if (i < 5 && Math.random() < 0.5)
-        puff(X + Math.random() * 8 - 4, Z, 7 + Math.random() * 9);
+      const radius = 2.22 - 0.067 * i;
+      part.scale.set(radius, radius, 1.85);
+      part.rotation.set(0.14 * cos(age * 2.8 - i * 0.45) - 0.08, -q, 0, "YXZ");
     });
     const lock =
       beast &&
@@ -278,7 +307,9 @@ export function createWorld(
       (s.mining || (Math.abs(s.speed) < 0.5 && !s.auto));
     const wanted = lock ? bearing(s, beast) : yaw + orbit;
     viewYaw += angle(wanted - viewYaw) * (1 - Math.exp(-dt * 6));
-    let radius = riding ? 13.4 : 6.65;
+    const blend = 1 - Math.exp(-dt * 6);
+    focus += ((lock ? 1 : 0) - focus) * blend;
+    let radius = riding ? 15.1 + 3 * focus : 6.65;
     const a = sin(viewYaw),
       b = cos(viewYaw);
     for (let j = 1; j < radius; j += 0.5)
@@ -291,21 +322,27 @@ export function createWorld(
         ? 0
         : Math.min(1, Math.abs(s.speed) / 5) * 0.055 * sin(s.walk * 3.34);
     const Y = height(x, z),
-      eye = riding ? (lock ? 9.45 : 6.85) : 2.09,
+      eye = riding ? 6.85 - 1.05 * focus : 2.09,
       dx = x - a * radius,
       dz = z - b * radius;
     shake = s.profile.reduce
       ? 0
-      : s.shock * 0.24 +
-        (beast ? max(0, 1 - dist(beast, s) / 70) * 0.085 : 0) +
-        (s.mining ? 0.028 : 0);
+      : s.shock * 0.24 + (motion?.impact ?? 0) + (s.mining ? 0.028 : 0);
     cam.position.set(
-      dx,
+      dx + shake * (Math.random() - 0.5),
       max(height(dx, dz) + 1.2, Y + eye + walk) + shake * (Math.random() - 0.5),
       -dz,
     );
+    // Keep the head below the compass while the body clears the dune.
+    const trackY = beast
+      ? max(height(beast.x, beast.z), worm[0].position.y)
+      : 0;
+    const lookUp = lock
+      ? Math.atan2(trackY - cam.position.y, dist(beast, { x: dx, z: dz }))
+      : 0;
+    aim += (clamp(lookUp, -0.06, 0.37) - aim) * blend;
     const depression = clamp(
-      (riding ? (lock ? 0.153 : 0.202) : z < 0 ? -0.064 : 0.017) + pitch,
+      (riding ? 0.202 - focus * (0.09 + aim) : z < 0 ? -0.064 : 0.017) + pitch,
       -0.35,
       0.62,
     );
@@ -315,66 +352,124 @@ export function createWorld(
     const horizon = h / 2 - focal * Math.tan(depression),
       sw = focal * PI * 2,
       sh = focal * 1.17;
-    bg.fillStyle = "#dbbfa3";
+    bg.fillStyle = "rgb(" + grade.fog.join(",") + ")";
     bg.fillRect(0, 0, w, h);
-    const start = w / 2 - (viewYaw / (2 * PI) + 0.5) * sw;
+    const start = w / 2 - (angle(viewYaw) / (2 * PI) + 0.5) * sw;
     for (let i = -2; i <= 2; i++)
       bg.drawImage(clouds, start + sw * i, horizon - sh, sw + 1, sh + 2);
     if (renderer) renderer.render(scene, cam);
     else cpu!.draw(scene, cam);
     fx.clearRect(0, 0, w, h);
-    while (tracks.length && age - tracks[0].t > 5) tracks.shift();
-    for (const tr of tracks) {
-      if (dist(tr, s) < (tr.ride ? 3.7 : 0.46)) continue;
-      for (const side of tr.ride ? [-1, 1] : [0.01]) {
-        const tx = tr.x + 1.64 * side * cos(tr.yaw),
-          tz = tr.z - 1.64 * side * sin(tr.yaw);
-        const p = project(tx, height(tx, tz) + 0.03, tz);
-        if (!p.ok) continue;
-        const size =
-          min(65, focal / max(1, Math.hypot(dx - tx, dz - tz))) *
-          (tr.ride ? 0.82 : 0.21);
-        fx.save();
-        fx.translate(p.x, p.y);
-        fx.scale(1, 0.37);
-        fx.rotate(tr.yaw - viewYaw);
-        glow(0, 0, size, "#382614", 0.49 * (1 - (age - tr.t) / 5));
-        fx.restore();
-      }
-    }
-    if (beast) {
+    if (beast && motion) {
       const p = project(beast.x, height(beast.x, beast.z), beast.z);
       if (p.ok) {
-        const r = (focal * 11) / max(9, dist(s, beast));
+        const r = focal / max(14, Math.hypot(beast.x - dx, beast.z - dz));
+        // Sand wave spreads before the breach. Its front is lit, the lee falls into shadow.
         fx.save();
         fx.translate(p.x, p.y);
-        fx.scale(1, 0.32);
+        fx.scale(1, 0.29);
         for (let i = 0; i < 3; i++) {
-          const k = (beast.age * 1.2 + i / 3) % 1;
-          fx.strokeStyle = "rgba(65,40,22," + 0.72 * (1 - k) + ")";
-          fx.lineWidth = r * 0.115;
-          fx.beginPath();
-          fx.arc(0, 0, r * (0.73 + k), 0, PI * 2);
-          fx.stroke();
+          const t = (beast.age * 0.91 + i / 3) % 1;
+          const radius = r * (7 + 22 * t);
+          const ring = fx.createRadialGradient(
+            0,
+            0,
+            radius * 0.68,
+            0,
+            0,
+            radius,
+          );
+          for (const [offset, color] of [
+            [0, "#27130a00"],
+            [0.37, "#2e190fea"],
+            [0.67, "#754122cb"],
+            [0.72, "#ffde99df"],
+            [1, "#f8c48d00"],
+          ] as const)
+            ring.addColorStop(offset, color);
+          fx.globalAlpha = (1 - t) * motion.swell;
+          fx.fillStyle = ring;
+          fx.fillRect(-radius, -radius, 2 * radius, 2 * radius);
         }
         fx.restore();
+        // Occluding dust splits to either side of the emerging head.
+        for (let i = 0; i < (low ? 30 : 58); i++) {
+          const t = (beast.age * 0.77 + 0.618 * i) % 1,
+            side = i % 2 ? 1 : -1;
+          const horizontal = side * ((i % 13) * 1.1 + motion.rise * 9 + t * 5);
+          const high = (4 + 11 * Math.abs(sin(i * 7.12))) * t * motion.wall;
+          const width = (3 + 6 * t) * r;
+          fx.globalAlpha = (1 - t * t) * motion.wall * 0.86;
+          fx.drawImage(
+            sprite,
+            p.x + horizontal * r - width,
+            p.y - high * r - width,
+            width * 2,
+            width * 2,
+          );
+        }
+        fx.globalAlpha = 1;
+        if (motion.rise > 0.6) {
+          const head = project(beast.x, worm[0].position.y, beast.z);
+          if (head.ok) glow(head.x, head.y, 5 * r, "#cc3811", 0.29);
+        }
       }
     }
     if (riding) {
-      for (const side of [-1, 1])
-        for (let j = 0; j < 7; j++) {
-          const X = x + side * 1.55 * cos(yaw) + (4 + j * 1.5) * sin(yaw),
-            Z = z - side * 1.55 * sin(yaw) + (4 + j * 1.5) * cos(yaw);
-          const p = project(X, height(X, Z) + 1.47 - j * 0.22, Z);
-          if (p.ok) glow(p.x, p.y, 20 + 5 * j, "#ffdb91", 0.2 - 0.021 * j);
+      fx.save();
+      fx.globalCompositeOperation = "lighter";
+      for (const side of [-1, 1]) {
+        const lamp = (forward: number, offset: number, y: number) => {
+          const lateral = 1.65 * side + offset;
+          const X = x + lateral * cos(yaw) + forward * sin(yaw),
+            Z = z - lateral * sin(yaw) + forward * cos(yaw);
+          return project(X, height(X, Z) + y, Z);
+        };
+        const source = lamp(3.14, 0, 1.72),
+          left = lamp(18, -3.4, 0.1),
+          right = lamp(18, 3.4, 0.1);
+        if (source.ok && left.ok && right.ok) {
+          const g = fx.createLinearGradient(
+            source.x,
+            source.y,
+            (left.x + right.x) / 2,
+            (left.y + right.y) / 2,
+          );
+          g.addColorStop(0, "#fff0b231");
+          g.addColorStop(1, "#ffe7aa00");
+          fx.fillStyle = g;
+          fx.beginPath();
+          fx.moveTo(source.x, source.y);
+          fx.lineTo(left.x, left.y);
+          fx.lineTo(right.x, right.y);
+          fx.fill();
         }
-      if (s.cargo && cos(viewYaw - yaw) > 0.3) {
-        const p = project(x - 1.9 * sin(yaw), Y + 3.23, z - 1.9 * cos(yaw));
-        if (p.ok) glow(p.x, p.y, 65, "#ff982b", (0.72 * s.cargo) / s.cap);
+        if (source.ok && cos(viewYaw - yaw) < -0.1)
+          glow(source.x, source.y, 38, "#ffe9a7", 0.8);
       }
+      if (s.cargo && cos(viewYaw - yaw) > 0.1) {
+        const p = project(x - 1.9 * sin(yaw), Y + 3.32, z - 1.9 * cos(yaw));
+        if (p.ok) glow(p.x, p.y, h * 0.12, "#ff6914", (0.8 * s.cargo) / s.cap);
+      }
+      fx.restore();
     }
     for (const [i, f] of s.fields.entries()) {
       if (!s.stocks[i] || dist(s, f) > 115) continue;
+      const patch = project(f.x, height(f.x, f.z) + 0.5, f.z);
+      if (patch.ok) {
+        fx.save();
+        fx.translate(patch.x, patch.y);
+        fx.scale(1, 0.27);
+        fx.globalCompositeOperation = "lighter";
+        glow(
+          0,
+          0,
+          min(w * 0.62, (24 * focal) / max(8, dist(f, s))),
+          "#ff6b10",
+          0.38,
+        );
+        fx.restore();
+      }
       for (let j = 0; j < (low ? 42 : 96); j++) {
         const X = f.x + sin(j * 4.5) * (j % 18),
           Z = f.z + cos(j * 4.5) * (j % 18);
@@ -384,18 +479,48 @@ export function createWorld(
           height(X, Z) + 0.5 + ((j * 0.337 + age * 0.28) % 1) * 2,
           Z,
         );
+        if (p.ok && sin(j * 17 + age * 4) > 0.8) {
+          fx.fillStyle = "#fff4b5";
+          fx.fillRect(p.x - 1, p.y - 2, 2, 4);
+          fx.fillRect(p.x - 3, p.y, 6, 1);
+        }
         if (p.ok)
           glow(
             p.x,
             p.y,
-            j % 13 === 0 ? 23 : 3,
+            j % 13 === 0 ? 13 : 3,
             "#ffbf47",
             0.63 + 0.34 * sin(j + age * 3),
           );
       }
     }
-    if (z > 67 && !s.profile.reduce && Math.random() < 0.45)
-      puff(x + sin(age * 5) * 15, z + cos(age) * 15, 3);
+    if (z > 55 && !s.profile.reduce) {
+      for (let i = 0; i < (low ? 32 : 86); i++) {
+        const X = x + ((i * 17.67 + age * (s.storm ? 14 : 4.7)) % 76) - 38,
+          Z = z + ((13.43 * i) % 74) - 37;
+        const p = project(
+          X,
+          height(X, Z) + 0.29 + 1.15 * Math.abs(sin(i * 43)),
+          Z,
+        );
+        if (!p.ok) continue;
+        const size = min(120, focal / max(6, Math.hypot(dx - X, dz - Z)));
+        fx.globalAlpha = 0.29 + 0.18 * sin(i + age);
+        if (i % 5 === 0)
+          fx.drawImage(
+            sprite,
+            p.x - size * 4,
+            p.y - size * 0.3,
+            size * 8,
+            size * 0.6,
+          );
+        else {
+          fx.fillStyle = "#ffe5b4";
+          fx.fillRect(p.x, p.y, size * 0.13, 1.1);
+        }
+      }
+      fx.globalAlpha = 1;
+    }
     if (s.storm) {
       fx.fillStyle = "#be864750";
       fx.fillRect(0, 0, w, h);
@@ -416,7 +541,7 @@ export function createWorld(
           (focal * p.size * (1.42 - p.life)) /
             max(2, Math.hypot(dx - p.x, dz - p.z)),
         );
-        fx.globalAlpha = p.life * (p.size > 6 ? 0.34 : 0.6);
+        fx.globalAlpha = p.life * (s.profile.reduce ? 0.17 : 0.46);
         fx.drawImage(sprite, point.x - r, point.y - r, 2 * r, 2 * r);
       }
     }
@@ -474,7 +599,11 @@ export function createWorld(
       }
     }
     if (beast && s.riding) {
-      const p = project(beast.x, worm[0].position.y, beast.z);
+      const p = project(
+        beast.x,
+        max(height(beast.x, beast.z) + 1, worm[0].position.y),
+        beast.z,
+      );
       if (p.ok) {
         fx.strokeStyle = "#ffc19c";
         fx.lineWidth = 1.5;
@@ -518,7 +647,7 @@ export function createWorld(
       }
     }
     if (!low) {
-      fx.globalAlpha = 0.054;
+      fx.globalAlpha = 0.042;
       fx.fillStyle = grain;
       fx.fillRect(0, 0, w, h);
       fx.globalAlpha = 1;
@@ -530,6 +659,19 @@ export function createWorld(
   }
   return {
     draw,
+    meter,
+    diagnostics: params.get("stats") === "1",
+    get quality() {
+      return (
+        (cpu ? "Software" : "WebGL 2") +
+        " · " +
+        (low ? "Low" : "High") +
+        " · " +
+        canvas.width +
+        " × " +
+        canvas.height
+      );
+    },
     rotate: (dx: number, dy: number) => {
       orbit -= dx * 0.005;
       pitch = clamp(pitch + dy * 0.003, -0.35, 0.42);
@@ -545,6 +687,7 @@ export function createWorld(
         m.map!.dispose();
         m.dispose();
       });
+      ground.texture.dispose();
       renderer?.dispose();
     },
   };

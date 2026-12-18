@@ -1,12 +1,41 @@
 import { useState, useEffect, useMemo } from "react";
 import { Run3D, dist, dock, blocked, length, clamp, type Point } from "./sim";
-import { regions } from "./progress";
+import { decisionMarkers, type Marker } from "./telemetry";
+import { Droplet, TriangleAlert } from "lucide-react";
+import { navigation, recommendation } from "./operations";
+import { Relief, Survey, surveyView } from "./Cartography";
 export const clock = (n: number) =>
   Math.floor(Math.ceil(n) / 60) +
   ":" +
   String(Math.ceil(n) % 60).padStart(2, "0");
 const fmt = (n: number) => (n > 0 ? "+" + n : String(n));
 const points = (a: Point[]) => a.map((p) => p.x + "," + -p.z).join(" ");
+export function WaterLine({ s }: { s: Run3D }) {
+  const { trips, cost, field, reserve } = s.waterOutlook();
+  return (
+    <div className={"waterLine " + (!trips ? "lowWater" : "")} role="status">
+      <strong>
+        {trips ? (
+          <Droplet aria-hidden="true" />
+        ) : (
+          <TriangleAlert aria-hidden="true" />
+        )}
+        {trips
+          ? "Enough water for " +
+            trips +
+            " more trip" +
+            (trips === 1 ? "" : "s")
+          : "Not enough water for another trip"}
+      </strong>
+      {field >= 0 && (
+        <span>
+          {s.fields[field].name} · {cost} per trip
+          {reserve ? " · " + reserve + " to return" : ""}
+        </span>
+      )}
+    </div>
+  );
+}
 export function Radar({
   s,
   large = false,
@@ -14,6 +43,8 @@ export function Radar({
   b,
   inspect,
   frame,
+  markers = [],
+  jump,
 }: {
   s: Run3D;
   large?: boolean;
@@ -21,6 +52,8 @@ export function Radar({
   b?: Point[];
   inspect?: (p: Point) => void;
   frame?: number;
+  markers?: Marker[];
+  jump?: (n: number) => void;
 }) {
   const past = frame === undefined ? null : s.frames[frame],
     p = past ?? s,
@@ -29,9 +62,9 @@ export function Radar({
   const hidden = !past && s.storm > 0 && s.profile.area === 5;
   const heat = useMemo(
     () =>
-      Array.from({ length: 30 * 24 }, (_, i) => ({
-        x: (i % 30) * 24 - 348,
-        z: Math.floor(i / 30) * 24 + 4,
+      Array.from({ length: 38 * 31 }, (_, i) => ({
+        x: (i % 38) * 24 - 444,
+        z: Math.floor(i / 38) * 24 + 4,
       }))
         .filter((t) => t.z > 65 && s.known(t))
         .map((t) => ({ ...t, risk: s.exposure(t) })),
@@ -46,8 +79,8 @@ export function Radar({
       className={large ? "atlas" : "wgradar"}
       viewBox={
         large
-          ? "-365 -564 730 634"
-          : [-range, -range, range * 2, range * 2].join(" ")
+          ? surveyView
+          : [-range * 1.32, -range, range * 2.64, range * 2].join(" ")
       }
       aria-label="Route and worm tracker"
       onClick={(e) => {
@@ -76,8 +109,8 @@ export function Radar({
           />
         </pattern>
         <mask id={id}>
-          <rect x="-400" y="-610" width="800" height="700" fill="white" />
-          <rect x="-400" y="-72" width="800" height="160" fill="black" />
+          <rect x="-495" y="-768" width="990" height="865" fill="white" />
+          <rect x="-495" y="-72" width="990" height="160" fill="black" />
           {[...s.explored, s].map((v, i) => (
             <circle key={i} cx={v.x} cy={-v.z} r="42" fill="black" />
           ))}
@@ -104,12 +137,18 @@ export function Radar({
               : `rotate(${(-p.yaw * 180) / Math.PI}) translate(${-p.x} ${p.z})`
           }
         >
-          <rect x="-360" y="-565" width="720" height="633" fill="#343a3a" />
           <rect
-            x="-360"
-            y="-565"
-            width="720"
-            height="633"
+            x="-456"
+            y="-736"
+            width="912"
+            height="796"
+            fill={past ? "#14212a66" : "#343a3a"}
+          />
+          <rect
+            x="-456"
+            y="-736"
+            width="912"
+            height="796"
             fill={"url(#" + id + "grid)"}
           />
           {!s.storm &&
@@ -126,8 +165,10 @@ export function Radar({
               />
             ))}
           <path
-            d="M-355 -60 H-16 V0 H-355 M355 -60 H16 V0 H355"
-            fill="#897865"
+            d="M-456 -60 H-16 V0 H-456 M456 -60 H16 V0 H456"
+            fill="#a28a6b"
+            stroke="#f1cd98"
+            strokeWidth="1.4"
           />
           {s.barriers.map(([x, z, r], i) => (
             <circle
@@ -141,10 +182,10 @@ export function Radar({
           ))}
           {!past && (
             <rect
-              x="-360"
-              y="-565"
-              width="720"
-              height="633"
+              x="-456"
+              y="-736"
+              width="912"
+              height="796"
               fill="#101619"
               opacity=".91"
               mask={"url(#" + id + ")"}
@@ -152,7 +193,15 @@ export function Radar({
           )}
           {w && (
             <g>
-              <circle cx={w.x} cy={-w.z} r="50" fill="#ef442752" />
+              <circle
+                cx={w.x}
+                cy={-w.z}
+                r="50"
+                fill="#ef442752"
+                stroke="#ff8057"
+                strokeDasharray="7 5"
+                strokeWidth="2"
+              />
               <path
                 transform={`translate(${w.x} ${-w.z})`}
                 d="M-13 7 Q-8 -13 0 0 T14 -9"
@@ -211,12 +260,77 @@ export function Radar({
               fill="none"
             />
           )}
+          {markers.map((m, i) => {
+            const x = clamp(m.x + (m.x > 250 ? -44 : 44), -448, 448),
+              y = clamp(-m.z - 37, -729, 34);
+            return (
+              <g
+                className="decisionPin"
+                key={m.frame}
+                tabIndex={0}
+                role="button"
+                aria-label={
+                  "Decision " + (i + 1) + " at " + clock(m.t) + ". " + m.action
+                }
+                onClick={() => jump?.(m.frame)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    jump?.(m.frame);
+                  }
+                }}
+              >
+                <path
+                  d={`M${m.x} ${-m.z}L${x} ${y}`}
+                  stroke="#ffd99a"
+                  strokeWidth="3"
+                />
+                <circle
+                  cx={m.x}
+                  cy={-m.z}
+                  r="13"
+                  fill="none"
+                  stroke="#ffc15c"
+                  strokeWidth="3"
+                />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r="24"
+                  fill={frame === m.frame ? "#ffcd7a" : "#141b20"}
+                  stroke="#ffcd7a"
+                  strokeWidth="3"
+                />
+                <text
+                  x={x}
+                  y={y + 9}
+                  fontSize="28"
+                  fill={frame === m.frame ? "#141b20" : "#fff"}
+                  textAnchor="middle"
+                >
+                  {i + 1}
+                </text>
+              </g>
+            );
+          })}
         </g>
       )}
     </svg>
   );
 }
-export function Plans({ s, follow }: { s: Run3D; follow: () => void }) {
+export function Plans({
+  s,
+  follow,
+  guided = false,
+  close,
+  manual,
+}: {
+  s: Run3D;
+  guided?: boolean;
+  follow: () => void;
+  close: () => void;
+  manual: () => void;
+}) {
   const [idx, set] = useState(s.selected),
     [hover, preview] = useState<number | null>(null),
     [tile, probe] = useState<Point | null>(null);
@@ -251,8 +365,7 @@ export function Plans({ s, follow }: { s: Run3D; follow: () => void }) {
   }
   function go(auto: boolean) {
     const suggestion = s.advice();
-    s.choose(idx);
-    s.policy = policy;
+
     if (
       suggestion &&
       idx >= 0 &&
@@ -269,40 +382,140 @@ export function Plans({ s, follow }: { s: Run3D; follow: () => void }) {
           " water.",
       );
     }
-    s.open("play");
+    navigation(s, idx, policy);
     if (auto) follow();
+    else manual();
   }
   return (
     <>
-      <small>
-        Route desk　/　{Math.floor(s.water)} water　/　Hold {s.cargo} of {s.cap}{" "}
-        spice　/　{clock(s.time)}
-      </small>
-      <div className="plans">
+      <div className="mapTitle">
+        <h2>Route desk</h2>
+        <WaterLine s={s} />
         <div>
-          <Radar large s={s} a={a} b={b} inspect={probe} />
-          <p className="legend">
-            ◆ Spice　<span>⌂ Depot</span>　● Rock　▰ Wall　▲ You　
-            <span className="red">∿ Worm · heat</span>
-            <br />
+          <span>{Math.floor(s.water)} water</span>
+          <span>
+            Hold {s.cargo} / {s.cap} spice
+          </span>
+          <span>{clock(s.time)}</span>
+        </div>
+      </div>
+      <div className="routeLayout">
+        <div className="surveyBox">
+          <Survey
+            s={s}
+            a={a}
+            b={b}
+            field={i}
+            goal={goal}
+            inspect={probe}
+            select={select}
+          />
+          <div className="units">
+            One dig is a {s.digTime} s drill cycle costing 2 water. Each pulse
+            costs {s.config.pulseCost} water. Your hold fits {s.cap} spice. Worm
+            times assume drilling starts at 0% vibration.
+          </div>
+          <div className="surveyHint">
             {s.storm
               ? "Storm · heatmap offline for " + s.storm + " actions"
-              : "Scan dark tiles. Click a tile to inspect both paths."}
-          </p>
-          <b>
-            {goal
-              ? "Tile " + goal.x + ", " + goal.z
-              : "Route to " + (i < 0 ? "depot" : s.fields[i].name)}
-          </b>
+              : guided
+                ? "Select a field, compare both paths, then choose Follow route."
+                : "Scan dark terrain. Choose a beacon or inspect a tile."}
+          </div>
+        </div>
+        <div className="routeInfo">
+          <div className="choices">
+            {all.map((pair, k) => {
+              const p = pair[policy === "fast" ? 0 : 1],
+                v = s.fields[k],
+                pred = s.predict(k, 0, 0);
+              return (
+                <button
+                  key={k}
+                  aria-pressed={idx === p.i}
+                  data-preview={i === p.i && !goal}
+                  onMouseEnter={() => preview(p.i)}
+                  onFocus={(e) => {
+                    if (e.currentTarget.matches(":focus-visible")) preview(p.i);
+                  }}
+                  onBlur={() => preview(null)}
+                  onMouseLeave={() => preview(null)}
+                  onClick={() => select(p.i)}
+                >
+                  <b>
+                    {v?.name ?? "Castle depot"}
+                    {v && best?.i === k && <em>Recommended</em>}
+                  </b>
+                  <span>
+                    {!v && s.near ? (
+                      "You are at the depot"
+                    ) : (
+                      <>
+                        {Math.round(p.metres)} m · {p.cost} water{" "}
+                        {v ? "round trip" : "home"} · {p.seconds} s
+                      </>
+                    )}
+                  </span>
+                  {v ? (
+                    <>
+                      <span>
+                        {!s.stocks[k]
+                          ? "Depleted"
+                          : !p.load
+                            ? "Hold full"
+                            : "+" +
+                              p.load +
+                              " spice · " +
+                              v.yield +
+                              " per dig · " +
+                              s.stocks[k] +
+                              " left"}
+                        {!p.valid && p.load ? " · Over budget" : ""}
+                      </span>
+                      {p.load > 0 && (
+                        <span>
+                          Worm in ~{pred!.seconds.toFixed(1)} s ·{" "}
+                          {pred!.confidence}% confidence
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span>
+                      {s.cargo
+                        ? "Unload " +
+                          s.cargo +
+                          " spice and inspect the manifest."
+                        : "Deliver cargo here before the storm."}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="routeTarget">
+            <b>
+              {goal
+                ? "Tile " + goal.x + ", " + goal.z
+                : "Route to " + (i < 0 ? "Castle depot" : s.fields[i].name)}
+            </b>
+            {goal && (
+              <button className="inline" onClick={() => probe(null)}>
+                Clear tile
+              </button>
+            )}
+          </div>
           <div className="paths">
             {[a, b].map((path, k) => (
               <button
                 key={k}
-                disabled={!path.length || !!goal}
                 aria-pressed={!goal && policy === (k ? "safe" : "fast")}
+                disabled={!path.length || !!goal}
                 onClick={() => choose(k ? "safe" : "fast")}
               >
-                <b>{k ? "Safest" : "Fastest"}</b>
+                <b>
+                  <i />
+                  {k ? "Safest" : "Fastest"}
+                </b>
                 <span>
                   {!path.length
                     ? "Blocked"
@@ -311,119 +524,77 @@ export function Plans({ s, follow }: { s: Run3D; follow: () => void }) {
                       Math.ceil(length(s, path) / s.interval) +
                       " water"}
                 </span>
-                <span>{Math.round(loss(path) * 10) / 10} exposure</span>
+                {!!path.length && (
+                  <span>{Math.round(loss(path) * 10) / 10} exposure</span>
+                )}
               </button>
             ))}
           </div>
-          <p>
-            {!a.length
+          <div className="reason">
+            {!a.length || !b.length
               ? "No passable route."
-              : b.length === a.length && saving === 0
-                ? "Same route at current risk."
+              : points(a) === points(b)
+                ? "Both routes follow the same path."
                 : "Detour " +
                   fmt(Math.round(length(s, b) - length(s, a))) +
                   " m · " +
                   fmt(b.length - a.length) +
                   " moves · " +
                   fmt(-saving) +
-                  "% exposure"}{" "}
-            {tile && (
-              <button className="inline" onClick={() => probe(null)}>
-                Clear tile
-              </button>
-            )}
-          </p>
-        </div>
-        <div className="choices">
-          {all.map((pair, k) => {
-            const p = pair[policy === "fast" ? 0 : 1],
-              v = s.fields[k],
-              pred = s.predict(k, 0, 0);
-            return (
-              <button
-                key={k}
-                aria-pressed={idx === p.i}
-                onMouseEnter={() => preview(p.i)}
-                onFocus={() => preview(p.i)}
-                onBlur={() => preview(null)}
-                onMouseLeave={() => preview(null)}
-                onClick={() => select(p.i)}
-              >
-                <b>
-                  {v?.name ?? "Castle depot"}{" "}
-                  {v && best?.i === k ? " · Recommended" : ""}
-                </b>
-                <span>
-                  {Math.round(p.metres)} m away · {p.cost} water{" "}
-                  {v ? "round trip" : "home"} · {p.seconds} s
-                </span>
-                {v ? (
-                  <>
-                    <span>
-                      {!s.stocks[k]
-                        ? "Depleted"
-                        : !p.load
-                          ? "Hold full"
-                          : "+" +
-                            p.load +
-                            " spice · " +
-                            v.yield +
-                            " per dig · " +
-                            s.stocks[k] +
-                            " left"}
-                      {!p.valid && p.load ? " · Over budget" : ""}
-                    </span>
-                    {p.load > 0 && (
-                      <span>
-                        From rest · {pred!.seconds.toFixed(1)} s to sign ·{" "}
-                        {pred!.confidence}% confidence
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <span>
-                    {s.cargo
-                      ? "Unload " + s.cargo + " spice and inspect the manifest."
-                      : "Return here to bank your cargo."}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          <p>
-            {best ? (
+                  "% exposure"}
+          </div>
+          <p className="advice">
+            {goal ? (
+              "Tile preview only. Select a field or clear this tile to resume planning."
+            ) : (
               <>
-                {s.fields[best.i].name} wins on spice per water after risk, via
-                the {best.safe ? "safer" : "fastest"} path.{" "}
-                {i >= 0 && (
+                {recommendation(s, best)}
+                {best && i >= 0 && plan !== best && (
                   <>
                     <br />
-                    Advisor vs selection　{fmt(best.load - plan.load)} spice ·{" "}
-                    {fmt(plan.cost - best.cost)} water saved.
+                    Advisor vs. {hover === null
+                      ? "selection"
+                      : "preview"} · {fmt(best.load - plan.load)} spice ·{" "}
+                    {fmt(best.cost - plan.cost)} water used
                   </>
                 )}
               </>
-            ) : s.cargo ? (
-              "Return to the depot with your load."
-            ) : (
-              "No affordable round trip remains."
             )}
           </p>
           <div className="row">
             <button
               className="wglaunch"
               disabled={
-                idx < 0 ? s.near : !all[idx][policy === "safe" ? 1 : 0].valid
+                !!tile ||
+                (idx < 0
+                  ? s.near
+                  : dist(s, s.fields[idx]) < 17 ||
+                    !all[idx][policy === "safe" ? 1 : 0].valid)
               }
               onClick={() => go(true)}
             >
-              Follow route
+              {idx < 0 && s.near
+                ? "At depot"
+                : idx >= 0 && dist(s, s.fields[idx]) < 17
+                  ? "At field"
+                  : "Follow route"}
             </button>
-            <button onClick={() => go(false)}>Drive manually</button>
+            <button disabled={!!tile} onClick={() => go(false)}>
+              Drive manually
+            </button>
+            <button onClick={close}>Close map</button>
           </div>
         </div>
       </div>
     </>
+  );
+}
+export function EntryStatus({ valid }: { valid: boolean }) {
+  return (
+    <strong className={valid ? "good" : "red"}>
+      <span aria-hidden="true">{valid ? "✓" : "×"}</span>
+      <span className="srOnly">{valid ? "Verified" : "Failed"} </span>{" "}
+    </strong>
   );
 }
 export function Ledger({ s, back }: { s: Run3D; back: () => void }) {
@@ -435,13 +606,14 @@ export function Ledger({ s, back }: { s: Run3D; back: () => void }) {
   return (
     <>
       <small>
-        SHA-256　/　{info.score}% integrity　/　{clock(s.time)}
+        Integrity demonstration　/　SHA-256　/　{info.score}% integrity　/　
+        {clock(s.time)}
       </small>
       <h2>{audit ? "Reject the forgery" : "Mission ledger"}</h2>
       {audit && (
         <p>
-          Pick the altered record to bank {s.cargo} spice. A wrong pick costs 10
-          seconds. Verification locates the first break.
+          Pick the altered record to deliver {s.cargo} spice. A wrong pick costs
+          10 seconds. Verification locates the first break.
         </p>
       )}
       <div className="auditHead">
@@ -471,12 +643,8 @@ export function Ledger({ s, back }: { s: Run3D; back: () => void }) {
               }}
             >
               <span>
-                {mark && (
-                  <strong className={valid ? "good" : "red"}>
-                    {valid ? "✓" : "×"}{" "}
-                  </strong>
-                )}
-                #{e.id} {e.kind} · {e.message}
+                {mark && <EntryStatus valid={valid} />}#{e.id} {e.kind} ·{" "}
+                {e.message}
                 {mark && reason && <em>{reason}</em>}
               </span>
               <code title={e.hash}>{e.hash.slice(0, 12)}</code>
@@ -523,13 +691,19 @@ export function Replay({ s, back }: { s: Run3D; back: () => void }) {
   }, [running, end]);
   const f = s.frames[frame],
     events = s.frames.slice(0, frame + 1).reverse(),
-    tips = s.frames.filter((f) => f.tip);
-  const choice = tips.find((f) => f.msg !== "Worm sign") ?? tips[0];
+    markers = useMemo(() => decisionMarkers(s.frames), [s]);
+  const jump = (index: number) => {
+    seek(index);
+    play(false);
+  };
   return (
     <>
       <small>Run replay　/　{clock(f.t)} elapsed</small>
       <div className="plans">
-        <Radar large s={s} frame={frame} />
+        <div className="replayChart">
+          <Relief survey />
+          <Radar large s={s} frame={frame} markers={markers} jump={jump} />
+        </div>
         <div className="choices">
           <h2>{events.find((v) => v.msg)?.msg}</h2>
           <p>
@@ -557,19 +731,24 @@ export function Replay({ s, back }: { s: Run3D; back: () => void }) {
             {frame === end ? "Replay again" : running ? "Pause" : "Play"}
           </button>
           <small>Decision review</small>
-          {choice ? (
-            <button
-              onClick={() => {
-                seek(s.frames.indexOf(choice));
-                play(false);
-              }}
-            >
-              {clock(choice.t)}　
-              {choice.tip ||
-                "A thumper and a 14 m retreat could save three pulse charges."}
-            </button>
+          {markers.length ? (
+            markers.map((m, i) => (
+              <button
+                key={m.frame}
+                className="decisionRow"
+                aria-pressed={frame === m.frame}
+                onClick={() => jump(m.frame)}
+              >
+                <b>
+                  {i + 1}　{clock(m.t)}
+                </b>
+                <span>
+                  {m.action} · Estimated saving {+m.amount.toFixed(1)} {m.unit}
+                </span>
+              </button>
+            ))
           ) : (
-            <p>No alternative recorded for this run.</p>
+            <p>No clearly better choice found.</p>
           )}
           <button onClick={back}>Back to debrief</button>
         </div>

@@ -1,4 +1,6 @@
 import * as T from "three";
+import { grades } from "./lighting";
+import type { Ground } from "./ground";
 import { clamp } from "./sim";
 const { floor, sin, cos, PI, max, min } = Math;
 const random = new Float32Array(256 * 256);
@@ -23,6 +25,7 @@ function noise(x: number, y: number, mask = 255) {
     ((1 - u) * random[a + d] + u * random[b + d]) * v
   );
 }
+const sqrtNormal = (x: number, z: number) => Math.sqrt(1 + x * x + z * z);
 function fbm(x: number, y: number, oct = 6) {
   let val = 0,
     f = 1;
@@ -40,14 +43,33 @@ export function surface(sand = false) {
       grain +=
         ((noise(x * f, y * f, f - 1) - 0.5) * (sand ? 16 : 38)) /
         Math.pow(f / 4, 0.28);
-    const ridges = sin(
-      PI * 2 * (x * 6 + y * 17 + grain * 0.056 + sin(2 * PI * x) * 0.8),
+    // Derive a periodic tangent normal from a wind-sheared ripple profile.
+    // Bake its response to the fixed low sun for both rasterizers.
+    const u = 2 * PI * x,
+      v = 2 * PI * y;
+    const phase =
+      5 * u +
+      18 * v +
+      4 * sin(u) +
+      2 * sin(2 * u + v) +
+      1.5 * cos(3 * u - 2 * v);
+    const slope = 0.14 * cos(phase) + 0.057 * cos(phase * 2 + 0.65);
+    const nx =
+      (-slope *
+        (5 + 4 * cos(u) + 4 * cos(2 * u + v) - 4.5 * sin(3 * u - 2 * v))) /
+      18;
+    const nz =
+      (-slope * (18 + 2 * cos(2 * u + v) + 3 * sin(3 * u - 2 * v))) / 18;
+    const ripple = clamp(
+      (0.22 - 0.2 * nx + 0.95 * nz) / sqrtNormal(nx, nz),
+      0,
+      1,
     );
     const value = clamp(
-      231 +
+      (sand ? 218 : 231) +
         grain +
         (random[i] - 0.5) * (sand ? 21 : 37) +
-        (sand ? (16 * ridges) / Math.sqrt(1 + ridges * ridges) : 0),
+        (sand ? 148 * (ripple - 0.16) : 0),
       138,
       255,
     );
@@ -62,7 +84,8 @@ export function surface(sand = false) {
   tex.needsUpdate = true;
   return tex;
 }
-export function sky() {
+export function sky(area = 0) {
+  const grade = grades[area];
   const image = document.createElement("canvas");
   image.width = 2048;
   image.height = 440;
@@ -84,16 +107,29 @@ export function sky() {
         0,
         1,
       );
-      const sun = Math.hypot(i - 959, j - 359),
-        moon = Math.hypot(i - 960, j - 360);
-      let glow = 111 * Math.exp(-sun / 47) + 55 * Math.exp(-sun / 9);
-      glow += 240 * Math.exp(-Math.abs(sun - 20) / 3.2);
-      if (moon < 18.8) glow = -90;
-      const haze = clamp((y - 0.88) * 8, 0, 1);
+      const dx = i - 958,
+        dy = j - 357,
+        sun = Math.hypot(dx, dy),
+        ang = Math.atan2(dy, dx);
+      const rays =
+        1 +
+        0.15 * sin(ang * 8 + a * 4) +
+        0.12 * cos(ang * 23 + sun * 0.01) +
+        0.1 * sin(ang * 43);
+      const corona =
+        1.55 * Math.exp(-Math.abs(sun - 21) / 3.6) +
+        0.68 * Math.exp(-Math.abs(sun - 21) / (18 * rays)) +
+        0.42 * Math.exp(-sun / 88);
+      const disk = clamp((Math.hypot(dx - 1.2, dy - 0.37) - 19.4) * 1.8, 0, 1);
+      const haze = clamp((y - 0.86) * 8, 0, 1);
       const k = (i + j * 2048) * 4;
-      data[k] = (51 + 163 * t + glow) * (1 - haze) + 219 * haze;
-      data[k + 1] = (60 + 127 * t + glow * 0.84) * (1 - haze) + 191 * haze;
-      data[k + 2] = (67 + 89 * t + glow * 0.56) * (1 - haze) + 163 * haze;
+      for (let ch = 0; ch < 3; ch++) {
+        const air = grade.sky[ch] + (grade.fog[ch] - grade.sky[ch]) * t;
+        const light = air + corona * (ch === 0 ? 250 : ch === 1 ? 193 : 110);
+        data[k + ch] =
+          ((1 - disk) * (13 + ch * 4 + sun * 0.5) + light * disk) * (1 - haze) +
+          grade.fog[ch] * haze;
+      }
       data[k + 3] = 255;
     }
   ctx.putImageData(pixels, 0, 0);
@@ -112,7 +148,12 @@ export class Raster {
   w = 0;
   h = 0;
   f = 0;
-  constructor(canvas: HTMLCanvasElement) {
+  terrain = false;
+  constructor(
+    canvas: HTMLCanvasElement,
+    private grade = grades[0],
+    private ground?: Ground,
+  ) {
     this.ctx = canvas.getContext("2d")!;
     this.image = this.ctx.createImageData(1, 1);
   }
@@ -138,6 +179,7 @@ export class Raster {
         c = g.attributes.tint.array,
         uv = g.attributes.uv.array,
         ix = g.index!.array;
+      this.terrain = o.userData.terrain === true;
       const tex = o.material.map.image.data as Uint8Array;
       const e = this.view.multiplyMatrices(
         cam.matrixWorldInverse,
@@ -310,6 +352,12 @@ export class Raster {
     cu *= cz;
     cv *= cz;
     const gradient = r !== r1 || r !== r2 || g !== g1 || g !== g2;
+    const map = this.terrain ? this.ground : undefined,
+      layer = map?.pixels;
+    const {
+      fog: [fr, fg, fb],
+      far,
+    } = this.grade;
     const buf = this.image.data,
       zbuf = this.depth;
     const wide = (right - l) * (bottom - top) > 500;
@@ -345,27 +393,36 @@ export class Raster {
         if (z <= zbuf[i]) continue;
         zbuf[i] = z;
         const depth = 1 / z,
-          fog = min(1, max(0, (depth - 18) / 287)),
+          fog = min(1, max(0, (depth - 12) / (far - 12))),
           j = i * 4;
+        const U = (au * u + bu * v + cu * t) * depth,
+          V = (av * u + bv * v + cv * t) * depth;
         const tc =
-          tex[
-            4 *
-              ((floor((au * u + bu * v + cu * t) * 256 * depth) & 255) +
-                256 * (floor((av * u + bv * v + cv * t) * 256 * depth) & 255))
-          ];
+          tex[4 * ((floor(U * 256) & 255) + 256 * (floor(V * 256) & 255))];
         const shade =
           (((tc - 230) * max(0, 1 - depth * 0.008) + 230) / 255) * (1 - fog);
         if (gradient) {
           const q = u * az * depth,
             k = v * bz * depth,
             m = 1 - q - k;
-          buf[j] = (q * r + k * r1 + m * r2) * shade + 219 * fog;
-          buf[j + 1] = (q * g + k * g1 + m * g2) * shade + 191 * fog;
-          buf[j + 2] = (q * b + k * b1 + m * b2) * shade + 163 * fog;
+          buf[j] = (q * r + k * r1 + m * r2) * shade + fr * fog;
+          buf[j + 1] = (q * g + k * g1 + m * g2) * shade + fg * fog;
+          buf[j + 2] = (q * b + k * b1 + m * b2) * shade + fb * fog;
         } else {
-          buf[j] = r * shade + 219 * fog;
-          buf[j + 1] = g * shade + 191 * fog;
-          buf[j + 2] = b * shade + 163 * fog;
+          buf[j] = r * shade + fr * fog;
+          buf[j + 1] = g * shade + fg * fog;
+          buf[j + 2] = b * shade + fb * fog;
+        }
+        if (layer && map && depth < 55) {
+          const col = floor((U * 9 - map.origin.x) * 4),
+            row = floor(((V - U) * 9 - map.origin.y) * 4);
+          if (col >= 0 && row >= 0 && col < 256 && row < 256) {
+            const id = (row * 256 + col) * 4,
+              opacity = layer[id + 3] / 255;
+            if (opacity > 0)
+              for (let ch = 0; ch < 3; ch++)
+                buf[j + ch] += (layer[id + ch] - buf[j + ch]) * opacity;
+          }
         }
         buf[j + 3] = 255;
       }

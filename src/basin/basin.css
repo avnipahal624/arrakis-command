@@ -1079,3 +1079,72 @@ button:disabled {
     padding: 6px 10px;
   }
 }
+.wgwind .qualitySelect {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 19px var(--label);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.wgwind .qualitySelect span {
+  margin-right: auto;
+}
+.wgwind .qualitySelect button {
+  padding: 9px 16px;
+  min-width: 92px;
+}
+.wgwind .qualitySelect button[aria-pressed="true"] {
+  color: #241c13;
+  background: #ffdc9c;
+}
+.wgwind .frameMeter {
+  position: absolute;
+  top: 2px;
+  left: 3%;
+  color: #eee;
+  background: #121516ed;
+  font: 14px monospace;
+  pointer-events: none;
+  padding: 2px 6px;
+}
+.wgwind .alert .timeRing {
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  grid-row: 1/4;
+}
+.wgwind .timeRing strong {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #26180f;
+  width: 56px;
+  height: 56px;
+  color: #fff0da;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.wgwind .alert[data-imminent="true"] {
+  background: #62190ff5;
+  border-color: #ffdf8b;
+}
+@media (min-width: 651px) {
+  .wgwind .alert {
+    grid-template-columns: 66px 1fr;
+    column-gap: 14px;
+    align-items: center;
+    padding: 13px 16px;
+    max-width: min(39%, 440px);
+  }
+  .wgwind .alert progress {
+    height: 9px;
+  }
+}
+@media (max-width: 650px) {
+  .wgwind .alert .timeRing {
+    display: none;
+  }
+}

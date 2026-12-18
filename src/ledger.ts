@@ -110,7 +110,7 @@ export function inspect(entries: Entry[]) {
     if (m) {
       if (m.delivered > total || m.delivered + m.cargo > total)
         reason = "More spice claimed than mined";
-      else if (m.delivered < banked) reason = "Banked spice decreased";
+      else if (m.delivered < banked) reason = "Delivered spice decreased";
       else if (e.kind === "Weighbridge" && parseInt(e.message) !== m.cargo)
         reason = "Scale exceeds measured cargo";
       else if (e.kind === "Water" && parseInt(e.message) !== m.water)
@@ -130,6 +130,13 @@ export function inspect(entries: Entry[]) {
       e.previous === previous &&
       computed === e.hash &&
       e.id === i + 1;
+    if (!valid && !reason)
+      reason =
+        computed !== e.hash
+          ? "Hash mismatch"
+          : e.previous !== previous
+            ? "Broken hash link"
+            : "Entry out of order";
     previous = e.hash;
     return { e, computed, reason, valid };
   });

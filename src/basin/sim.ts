@@ -1,3 +1,4 @@
+import { affordableTrips, type Decision } from "./telemetry";
 import { defaults, stats, regions, type Profile } from "./progress";
 import { append, inspect, type Entry } from "../ledger";
 export type Point = { x: number; z: number };
@@ -49,6 +50,8 @@ export function height(x: number, z: number) {
       1.3 * Math.cos(0.084 * z - 0.028 * x))
   );
 }
+// Metres from the castle. The gate stays fixed while the basin opens to the north.
+export const bounds = { side: 456, north: 736, south: -60 } as const;
 export function layout(area: number) {
   const extra =
     area === 3
@@ -60,14 +63,46 @@ export function layout(area: number) {
           [-30, 338, 32],
           [98, 104, 17],
         ]
-      : [];
+      : area === 7
+        ? [
+            [-72, 184, 27],
+            [-28, 184, 24],
+            [12, 184, 20],
+            [52, 184, 22],
+            [90, 184, 23],
+            [144, 284, 32],
+            [95, 284, 26],
+            [49, 284, 26],
+            [4, 284, 24],
+          ]
+        : [];
   const fields = veins.map((v, i) => ({
     ...v,
-    x: v.x + (area ? [0, 16, -16, 8, -8, 24][area] * (i === 1 ? -1 : 1) : 0),
-    z: v.z + (area ? 8 * ((i + area) % 4) : 0),
+    x:
+      (i === 2 ? 288 : v.x) +
+      (area
+        ? [0, 16, -16, 8, -8, 24, -24, 40, -32][area] * (i === 1 ? -1 : 1)
+        : 0),
+    z: (i === 2 ? 536 : v.z) + (area ? 8 * ((i + area) % 4) : 0),
   }));
   const barriers = rocks
-    .concat(extra)
+    .concat(
+      extra,
+      Array.from({ length: 18 }, (_, i) => {
+        const sign = i % 2 ? 1 : -1;
+        return i < 10
+          ? [
+              sign * (372 + 35 * Math.sin(i + area)),
+              144 + Math.floor(i / 2) * 106 + 25 * Math.cos(area + i),
+              21 + (i % 4) * 4,
+            ]
+          : [
+              -395 + (i - 10) * 112,
+              612 + 55 * Math.sin(area + i * 2),
+              24 + (i % 3) * 8,
+            ];
+      }),
+    )
     .map(([x, z, r], i) => [
       x + (area ? 8 * Math.round(Math.sin(area + i)) : 0),
       z,
@@ -78,11 +113,51 @@ export function layout(area: number) {
     );
   return { fields, barriers };
 }
+// Prefer the original approach. If a rock masks it, look for a clear
+// corridor at the same radius, keeping the original time to contact.
+export function rupturePoint(p: Point, barriers: number[][]) {
+  const radius = Math.hypot(48, 69),
+    sign = p.x > 0 ? -1 : 1;
+  let best = -Infinity,
+    point = { x: p.x + 48 * sign, z: p.z + 69 };
+  for (let i = 0; i < 32; i++) {
+    const a =
+      sign *
+      (Math.atan2(48, 69) +
+        (Math.ceil(i / 2) * (i % 2 ? -1 : 1) * Math.PI) / 16);
+    const u = Math.sin(a),
+      v = Math.cos(a);
+    const candidate = { x: p.x + u * radius, z: p.z + v * radius };
+    if (candidate.z < 70) continue;
+    let clearance = Infinity;
+    for (const [x, z, r] of barriers) {
+      const along = clamp((x - p.x) * u + (z - p.z) * v, 10, radius);
+      clearance = Math.min(
+        clearance,
+        Math.hypot(x - p.x - u * along, z - p.z - v * along) - r,
+      );
+    }
+    if (clearance >= 12) return candidate;
+    if (clearance > best) {
+      best = clearance;
+      point = candidate;
+    }
+  }
+  return point;
+}
 export function blocked(x: number, z: number, pad = 0, barriers = rocks) {
-  if (z < -60 || z > 555 || Math.abs(x) > 350) return true;
+  if (z < bounds.south || z > bounds.north || Math.abs(x) > bounds.side)
+    return true;
   if (z < 68 && z >= -6 && Math.abs(x) > (z < 12 || z > 51 ? 12 : 21) - pad)
     return true;
-  return barriers.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + pad);
+  // A long route tests the same 40+ outcrops for every candidate step.
+  for (const [a, b, r] of barriers) {
+    const radius = r + pad,
+      dx = a - x;
+    if (Math.abs(dx) < radius && dx * dx + (b - z) * (b - z) < radius * radius)
+      return true;
+  }
+  return false;
 }
 // A* on an eight metre lattice. Extra cost represents predicted exposure to the moving worm.
 export function route(
@@ -99,13 +174,21 @@ export function route(
   const id = (p: Point) => p.z * 1024 + p.x;
   const first = cell(start),
     goal = cell(end);
-  let q = [first];
+  const q = [first];
   const cost = new Map([[id(first), 0]]),
     parent = new Map<number, Point>();
-  const score = (p: Point) => cost.get(id(p))! + dist(p, goal);
-  for (let k = 0; k < 5000 && q.length; k++) {
+  // Reprice a node only when its best known cost changes.
+  const priority = new Map([[id(first), dist(first, goal)]]);
+  for (let k = 0; k < 12000 && q.length; k++) {
     let i = 0;
-    for (let j = 1; j < q.length; j++) if (score(q[j]) < score(q[i])) i = j;
+    let lowest = priority.get(id(q[0]))!;
+    for (let j = 1; j < q.length; j++) {
+      const value = priority.get(id(q[j]))!;
+      if (value < lowest) {
+        lowest = value;
+        i = j;
+      }
+    }
     const p = q.splice(i, 1)[0];
     if (id(p) === id(goal)) {
       const points: Point[] = [end];
@@ -134,6 +217,7 @@ export function route(
         if (g >= (cost.get(id(b)) ?? Infinity)) continue;
         if (!cost.has(id(b))) q.push(b);
         cost.set(id(b), g);
+        priority.set(id(b), g + dist(b, goal));
         parent.set(id(b), p);
       }
   }
@@ -188,6 +272,7 @@ export class Run3D {
   worm: Worm | null = null;
   cool = 0;
   shock = 0;
+  forgeries = 0;
   repelled = 0;
   safe = 0;
   flash = 0;
@@ -238,13 +323,19 @@ export class Run3D {
     water: number;
     msg: string;
     tip: string;
+    decision?: Decision;
     yaw: number;
     worm: Point | null;
   })[] = [];
   policy: "fast" | "safe" = "fast";
   random: () => number;
   threshold = 65;
-  constructor(p = defaults(), random = Math.random) {
+  constructor(
+    p = defaults(),
+    random = Math.random,
+    entry: "gate" | "approach" = "approach",
+  ) {
+    if (entry === "gate") this.z = -6;
     this.random = random;
     this.profile = { ...p };
     this.config = stats(p);
@@ -256,7 +347,7 @@ export class Run3D {
     this.nextStorm = 6 + Math.floor(random() * 7);
     this.threshold = 61 + 8 * random();
     this.log("Dispatch", regions[p.area][0] + " · Alpha ready");
-    this.capture("Gate approach");
+    this.capture(entry === "gate" ? "Windward Gate" : "Gate approach");
   }
   get callsign() {
     return ["Alpha", "Beta", "Gamma", "Gamma"][3 - this.fleet] || "Gamma";
@@ -265,7 +356,7 @@ export class Run3D {
     return this.config.cap;
   }
   get digTime() {
-    return this.profile.rig === 2 ? 1.75 : 2.25;
+    return this.config.drillSeconds;
   }
   get interval() {
     return 26 / this.config.water;
@@ -288,7 +379,7 @@ export class Run3D {
   get speedLimit() {
     return this.config.speed;
   }
-  capture(msg = "", tip = "") {
+  capture(msg = "", tip = "", decision?: Decision) {
     this.lastFrame = this.age;
     this.frames.push({
       x: this.x,
@@ -299,6 +390,7 @@ export class Run3D {
       water: Math.ceil(this.water),
       msg,
       tip,
+      decision,
       yaw: this.yaw,
       worm: this.worm ? { x: this.worm.x, z: this.worm.z } : null,
     });
@@ -334,7 +426,7 @@ export class Run3D {
   scan() {
     if (this.scanTime > 0 || !this.riding) return;
     this.scans.push({ x: this.x, z: this.z });
-    this.scanTime = 6;
+    this.scanTime = this.config.scanCooldown;
     this.actionStep();
     this.log("Scan", "Scanned " + Math.round(this.radius) + " m");
     this.call("Terrain sweep complete.");
@@ -384,7 +476,9 @@ export class Run3D {
   }
   sensor(trust: boolean) {
     if (this.panel !== "sensor") return;
-    const correct = trust === Math.abs(this.reported - this.expected) <= 4;
+    const plausible = Math.abs(this.reported - this.expected) <= 4;
+    const correct = trust === plausible;
+    const before = this.time;
     if (correct) this.caught++;
     else this.time = Math.max(0, this.time - 12);
     this.log(
@@ -397,6 +491,15 @@ export class Run3D {
     this.capture(
       this.message,
       correct ? "" : "Compare the reading with the reference range.",
+      correct
+        ? undefined
+        : {
+            action: plausible
+              ? "Accept the in-range reading"
+              : "Reject the out-of-range reading",
+            amount: before - this.time,
+            unit: "s",
+          },
     );
     this.call(this.message);
     this.open("play");
@@ -428,23 +531,43 @@ export class Run3D {
       safe ? (p) => this.exposure(p) : undefined,
     );
   }
-  option(i: number, safe = false) {
+  // A* uses 8 m nodes. Reuse only the geometry for each cell, then price
+  // the exact first segment, time, remaining capacity and water on every read.
+  private geometry = new Map<string, Point[]>();
+  private optionPath(i: number, safe: boolean, from: Point) {
+    const cell = (n: number) => Math.round(n / 8);
+    const threat =
+      safe && this.worm ? [cell(this.worm.x), cell(this.worm.z)].join(",") : "";
+    const key = [i, safe, cell(from.x), cell(from.z), threat].join(":");
+    let path = this.geometry.get(key);
+    if (!path) {
+      path = this.pathFor(i < 0 ? dock : this.fields[i], safe, from);
+      if (this.geometry.size > 500) this.geometry.clear();
+      this.geometry.set(key, path);
+    }
+    return path;
+  }
+  option(i: number, safe = false, from: Point = this, cargo = this.cargo) {
     const destination = i < 0 ? dock : this.fields[i];
-    const path = this.pathFor(destination, safe),
-      back = i < 0 ? [] : this.pathFor(dock, safe, destination);
-    const metres = length(this, path),
+    const path = this.optionPath(i, safe, from),
+      back = i < 0 ? [] : this.optionPath(-1, safe, destination);
+    const metres = length(from, path),
       trip = metres + length(destination, back);
-    const load =
-      i < 0 ? this.cargo : Math.min(this.cap - this.cargo, this.stocks[i]);
+    const load = i < 0 ? cargo : Math.min(this.cap - cargo, this.stocks[i]);
     const digs = i < 0 ? 0 : Math.ceil(load / this.fields[i].yield);
-    const cost = Math.ceil(trip / this.interval + 2 * digs + (i >= 0 ? 3 : 0));
+    const cost = Math.ceil(
+      trip / this.interval +
+        2 * digs +
+        (i >= 0 ? 3 * this.config.pulseCost : 0),
+    );
     const seconds = Math.ceil(trip / this.speedLimit + digs * this.digTime + 5);
     const exposure = path.reduce((n, p) => n + this.exposure(p), 0);
-    const valid =
-      !!path.length &&
-      (i < 0 || (!!back.length && load > 0)) &&
-      cost <= this.water &&
-      seconds <= this.time;
+    const reachable = !!path.length && (i < 0 || (!!back.length && load > 0));
+    const valid = reachable && cost <= this.water && seconds <= this.time;
+    const efficiency =
+      reachable && i >= 0
+        ? load / (cost + exposure * 0.43 + this.fields[i].risk * 5)
+        : -1;
     return {
       i,
       safe,
@@ -456,24 +579,49 @@ export class Run3D {
       seconds,
       exposure,
       valid,
-      score:
-        valid && i >= 0
-          ? load / (cost + exposure * 0.43 + this.fields[i].risk * 5)
-          : -1,
+      efficiency,
+      score: valid ? efficiency : -1,
     };
   }
-  advice() {
-    const plans = this.fields.flatMap((_, i) => [
-      this.option(i),
-      this.option(i, true),
+  private options(from: Point = this, cargo = this.cargo) {
+    return this.fields.flatMap((_, i) => [
+      this.option(i, false, from, cargo),
+      this.option(i, true, from, cargo),
     ]);
-    return plans.filter((a) => a.valid).sort((a, b) => b.score - a.score)[0];
+  }
+  advice() {
+    return this.options()
+      .filter((o) => o.valid)
+      .sort((a, b) => b.score - a.score)[0];
+  }
+  waterOutlook() {
+    // When the hold is full, get home first and price the next departure.
+    // If only the clock rules a trip out, still describe water capacity.
+    const full = this.cargo >= this.cap;
+    const reserve = full ? this.option(-1, this.policy === "safe").cost : 0;
+    const available = Math.max(0, this.water - reserve);
+    const options = (full ? this.options(dock, 0) : this.options())
+      .filter((o) => o.efficiency > 0)
+      .sort((a, b) => b.efficiency - a.efficiency);
+    const plan =
+      options.find((o) => o.valid && o.cost <= available) ??
+      options.find((o) => o.cost <= available) ??
+      options[0];
+    const cost = plan?.cost ?? 0;
+    return {
+      trips: affordableTrips(available, cost),
+      field: plan?.i ?? -1,
+      cost,
+      reserve,
+    };
   }
   get homeBudget() {
     const path = this.pathFor(dock, this.policy === "safe"),
       d = length(this, path);
     const secs = Math.ceil(d / this.speedLimit + 4),
-      reserve = Math.ceil(d / this.interval) + (this.worm ? 3 : 0);
+      reserve =
+        Math.ceil(d / this.interval) +
+        (this.worm ? this.worm.hp * this.config.pulseCost : 0);
     const actions = Math.floor(
       Math.min((this.time - secs) / this.digTime, (this.water - reserve) / 2),
     );
@@ -528,7 +676,9 @@ export class Run3D {
     this.message = s;
     this.until = this.age + t;
   }
+  stopHeart = () => {};
   open(panel: Panel) {
+    if (panel !== "play") this.stopHeart();
     this.keys.clear();
     this.panel = panel;
   }
@@ -634,14 +784,15 @@ export class Run3D {
       this.say("No lock · wait for worm sign within 105 m");
       return;
     }
-    this.water = Math.max(0, this.water - 1);
+    this.water = Math.max(0, this.water - this.config.pulseCost);
     this.cool = 1.3;
     this.shock = 0.58;
     this.worm.hp--;
     this.cue("pulse");
     this.actionStep();
-    this.log("Pulse", "Sonic strike · −1 water");
+    this.log("Pulse", "Sonic strike · −" + this.config.pulseCost + " water");
     if (!this.worm.hp) {
+      this.stopHeart();
       this.repelled++;
       this.capture("Worm repelled");
       this.call("Contact lost. Sand is clear.");
@@ -709,16 +860,23 @@ export class Run3D {
   audit(index: number) {
     if (this.panel !== "audit") return;
     if (this.ledger.broken !== index) {
+      const before = this.time;
       this.time = Math.max(0, this.time - 10);
       this.alert = "Intact record. Lost 10 s. Inspect both hashes.";
       this.capture(
         "Incorrect rejection",
         "Check the stored hash against the recomputed one.",
+        {
+          action: "Reject only mismatched hashes",
+          amount: before - this.time,
+          unit: "s",
+        },
       );
       if (!this.time) this.lose("The storm reached the gate.");
       return;
     }
     this.caught++;
+    this.forgeries++;
     this.detected = true;
     this.capture("Forgery rejected · #" + index);
     this.log("Security", "Rejected forged record #" + index);
@@ -728,13 +886,13 @@ export class Run3D {
   accept() {
     this.bank += this.cargo;
     this.say(
-      "Delivered " + this.cargo + " spice · " + this.bank + " / 200 banked",
+      "Delivered " + this.cargo + " spice · " + this.bank + " / 200 delivered",
       4,
     );
     this.capture("Delivered " + this.cargo + " spice");
     this.call("Depot confirms " + this.bank + " spice delivered.");
     this.cargo = 0;
-    this.log("Delivery", this.bank + " spice banked in total");
+    this.log("Delivery", this.bank + " spice delivered in total");
     this.heat = 0;
     this.cue("clear");
     if (this.bank >= 200) {
@@ -877,8 +1035,8 @@ export class Run3D {
         if (this.cargo === this.cap || !this.stocks[f]) {
           this.mining = false;
           this.choose(-1);
-          this.say("Load secured · R to return to the castle", 3);
-          if (!this.worm) this.call("Load secured. Return to the depot.");
+          if (!this.worm)
+            this.call("Load secured. " + this.cargo + " spice on board.");
         }
       }
     }
@@ -911,8 +1069,7 @@ export class Run3D {
       this.attack();
     if (!this.worm && this.heat >= this.threshold) {
       this.worm = {
-        x: this.x + (this.x > 0 ? -48 : 48),
-        z: this.z + 69,
+        ...rupturePoint(this, this.barriers),
         hp: 3,
         age: 0,
         heading: 0,
@@ -962,6 +1119,11 @@ export class Run3D {
       this.capture(
         lost + " lost",
         "Fire three pulses or leave a thumper and retreat before contact.",
+        {
+          action: "Retreat before contact to protect cargo",
+          amount: this.cargo,
+          unit: "spice",
+        },
       );
       this.fleet--;
       this.flash = 1;

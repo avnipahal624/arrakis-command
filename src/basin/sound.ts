@@ -1,3 +1,5 @@
+import { breach } from "./lighting";
+import { warningRate } from "./telemetry";
 import { Run3D } from "./sim";
 export function audio() {
   const C = window.AudioContext;
@@ -27,17 +29,68 @@ export function audio() {
     o.start();
     o.stop(t + d);
   }
-  let pulse = 0;
+  // One permanently connected heartbeat voice. Cancelling the gain envelope
+  // silences both beats, including the second half of a scheduled pair.
+  const heart = ctx.createOscillator(),
+    volume = ctx.createGain();
+  heart.type = "sine";
+  heart.connect(volume);
+  volume.connect(bus);
+  volume.gain.value = 0;
+  heart.start();
+  let muted = false,
+    lastBeat = -Infinity,
+    pulse = 0;
+  const tremor = ctx.createOscillator(),
+    rumble = ctx.createGain();
+  tremor.type = "triangle";
+  tremor.connect(rumble);
+  rumble.connect(bus);
+  rumble.gain.value = 0;
+  tremor.start();
+  function stopHeart() {
+    if (lastBeat === -Infinity) return;
+    rumble.gain.setValueAtTime(0, ctx.currentTime);
+    volume.gain.cancelScheduledValues(ctx.currentTime);
+    volume.gain.setValueAtTime(0, ctx.currentTime);
+    heart.frequency.cancelScheduledValues(ctx.currentTime);
+    lastBeat = -Infinity;
+  }
+  function heartbeat(rate: number) {
+    if (!rate || muted) {
+      stopHeart();
+      return;
+    }
+    const t = ctx.currentTime;
+    if (t - lastBeat < 60 / rate) return;
+    lastBeat = t;
+    for (const [delay, level] of [
+      [0, 0.85],
+      [0.15, 0.51],
+    ]) {
+      const now = t + delay;
+      heart.frequency.setValueAtTime(98, now);
+      heart.frequency.exponentialRampToValueAtTime(40, now + 0.12);
+      volume.gain.setValueAtTime(0.001, now);
+      volume.gain.exponentialRampToValueAtTime(level, now + 0.014);
+      volume.gain.exponentialRampToValueAtTime(0.001, now + 0.133);
+      volume.gain.setValueAtTime(0, now + 0.14);
+    }
+  }
   return {
     resume() {
       if (ctx.state === "suspended") void ctx.resume();
     },
+    stopHeart,
     silence() {
+      stopHeart();
       pulse = 0;
       sound.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
     },
     mute(b: boolean) {
-      bus.gain.setTargetAtTime(b ? 0 : 0.33, ctx.currentTime, 0.03);
+      muted = b;
+      if (b) stopHeart();
+      bus.gain.setValueAtTime(b ? 0 : 0.33, ctx.currentTime);
     },
     cue(kind: string) {
       if (kind === "pulse") {
@@ -62,21 +115,21 @@ export function audio() {
         ctx.currentTime,
         0.1,
       );
-      if (s.panel === "play" && s.age > pulse) {
-        if (s.worm || s.pending) {
-          note(99, 43, 0.45, 0.65);
-          note(56, 23, 0.81, 0.65, 0.13);
-        } else if (!s.riding && Math.abs(s.speed) > 1) note(98, 38, 0.17, 0.37);
+      const rate = warningRate(s);
+      heartbeat(rate);
+      if (s.worm && rate && !muted) {
+        const { rumble: level } = breach(s.worm.age, s.eta, s.profile.reduce);
+        tremor.frequency.setTargetAtTime(
+          44 + 7 * Math.sin(s.worm.age * 5) + 4 * Math.sin(s.worm.age * 13),
+          ctx.currentTime,
+          0.04,
+        );
+        rumble.gain.setTargetAtTime(level, ctx.currentTime, 0.055);
+      }
+      if (!rate && s.panel === "play" && s.age > pulse) {
+        if (!s.riding && Math.abs(s.speed) > 1) note(98, 38, 0.17, 0.37);
         else if (s.time < 35) note(640, 320, 0.08, 0.15);
-        pulse =
-          s.age +
-          (s.worm
-            ? Math.min(0.9, 0.23 + s.eta * 0.08)
-            : s.pending
-              ? 0.7
-              : !s.riding
-                ? 0.33
-                : 1);
+        pulse = s.age + (!s.riding ? 0.33 : 1);
       }
     },
     close() {

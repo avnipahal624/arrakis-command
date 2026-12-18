@@ -1,53 +1,48 @@
 # Arrakis Command
 
-A 3D survival game for **Track 2 · Arrakis Pulse – The Spice & Sand Protocol**. Deliver 200 spice in five minutes, with three harvesters and a limited water reserve. The clock starts when you board.
+A 3D desert survival game for Track 2, Arrakis Pulse. Get 200 spice back to the depot before the five-minute storm clock expires. The starter Hauler carries 100, so every delivery leaves you with a decision about the next trip.
 
 ![Windward Gate](public/assets/basin/gate.webp)
 
-## Start
+## Choose a start
 
-Use a recent Node.js release with Vite 7 support, such as Node 22.12 or later.
+- **Campaign** — Open the normal edition and choose **Start expedition**. The world map, garage and crew use a browser-local profile. Keep the same browser, device and site to retain progress.
+- **Judge demo** — Open the demo edition, choose **Demo mode** in the normal edition, or append `?demo=1` to the game URL. Direct launch skips the menu and briefing. You begin on foot at Windward Gate, 38 m from the starter Hauler, with 100 water and three harvesters. The demo gives no campaign rewards. Restart returns you to the same gate.
+
+See the [three-minute script](JUDGE-DEMO.md) and the [test results and limitations](VERIFICATION.md).
+
+## First delivery
+
+1. Click **Walk to rig** or press **G**. Press **E** to board. This starts the mission clock.
+2. Press **M** to compare the fastest and safest routes. The field card estimates the round trip. The two path boxes estimate the outbound leg. At Windward Gate, choose **Ember Flats**, **Fastest** and **Follow route**. **X** scans nearby terrain.
+3. For manual driving use **W / S** for forward and reverse, **A / D** for left and right and **Space** to brake. **Esc** pauses. The speaker button toggles sound.
+4. When a sensor check appears, accept readings within four percentage points of the reference. Reject a larger discrepancy.
+5. Tap **E** at **Mine spice**. Watch vibration, water and the worm countdown. Hold **F** while **Fire pulse** is available. With the starter setup at Windward Gate, each pulse costs one water. At **FULL**, press **R** to return.
+6. At the weighbridge, reject the row whose stored and recomputed hash prefixes disagree. In the demo **Verify chain** locates the first break for five seconds. **L** opens the ledger. Only delivered spice counts.
+7. Follow the next recommendation with **G**. In the tested demo it was Silt Valley. Mine and return again to reach 200. The debrief scores warnings and offers a restart.
+
+## How to read the numbers
+
+The route planner uses A* to compare travel distance with exposure to hazards. Water and travel time are estimates. The worm forecast uses rules based on drilling and vibration. It uses no trained AI. A warning counts as confirmed if a worm surfaces before its deadline. The scorecard describes that run only.
+
+The ledger links local events with SHA-256 and checks resource consistency. The displayed hashes are shortened for comparison. This is an integrity demonstration. Someone with control of the client could rewrite its records.
+
+## Run from source
+
+Test environment used Node 24.24.0 and npm 11.21.3. From the extracted source directory run the following commands.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the development URL. Choose **Start expedition** to earn progress. **Demo mode** or the URL parameter `?demo=1` puts you outside Windward Gate in the starter vehicle configuration and skips the introduction. Demo runs award no XP or credits.
+Open the local URL printed by Vite. To check and package the game, run the following commands.
 
-Run `npm test` for the simulation tests. Use `npm run offline` to typecheck, build the static site in `dist`, and produce a self-contained `Arrakis-Command.html` you can open locally. The game uses Three.js with a CPU fallback. Low resolution is available in Settings. Speech and save availability depend on the browser.
+```sh
+npm test
+npm run offline
+```
 
-## Two-trip walkthrough
+The offline command runs `npm run build` for TypeScript and Vite, then embeds scripts, CSS, images and fonts into two independent files. **Arrakis-Command.html** opens the menu. **Arrakis-Command-Demo.html** starts at the gate. Distributed copies add **-Stage5** after **Command**. The packaged pages were tested over HTTP. Direct local-file launch remains unverified. Standalone speech requires a local English voice. Radio captions are visible without speech.
 
-1. Walk through the castle with **WASD**, or press **G**. Drag to look, double-click or press **C** to recenter. **E** boards Alpha.
-2. Press **M**. Preview each field, then select Ember Flats and compare both paths. Click a tile to inspect its cost. Choose **Follow route** or drive manually. Steering cancels autopilot. Space brakes. **X** scans the surrounding tiles.
-3. Check the reported tremor against the reference. A difference above four percentage points indicates a false reading. A mistake costs 12 seconds.
-4. At the field press **E** to drill. Watch the projected vibration and countdown. Hold **F** for three sonic pulses or press **T** and move 14 metres away from the thumper. Pulses cost one water each. Each dig costs two.
-5. **R** returns to the weighbridge. Reject the entry with a mismatched hash. A wrong choice costs 10 seconds. Verify chain costs five seconds unless Mirel is active. Press **L** to inspect signed-off records during play.
-6. Take a second load from Silt Valley. The debrief includes prediction outcomes, rewards and a map replay. **Esc** pauses gameplay. Use the pause or debrief menu to restart.
-
-## What the intelligence system does
-
-| System | Implementation |
-| --- | --- |
-| Forecast | Estimates time to a nominal 65% vibration threshold under continuous drilling, using heat, field sensitivity, safe time, vehicle noise and regional conditions. Actual ruptures use a randomized 61–69% threshold. Confidence is the fraction of 21 simulated sensor offsets that agree within 1.1 seconds. It is a heuristic, not calibrated against real observations. |
-| Scorecard | Once a drill forecast enters warning range it opens one warning window. A rupture before the forecast deadline plus 1.1 seconds confirms it. Expired warnings count as false alarms, including interventions. Precision uses resolved warnings only. |
-| Planning | A* searches an eight-metre grid with diagonal moves, wall clearance and rock checks. Fastest minimizes travel distance. Safest weights distance by regional exposure and active threats. Route costs and travel times are estimates. The advisor ranks affordable full loads by yield relative to water, exposure and field risk. The return deadline assumes continued drilling at the current location. |
-| Visibility | Known beacons remain visible. Movement and scans reveal nearby terrain and the heat layer. Sandstorms interrupt heat readings for a few actions. In Stormwall Pass the radar also goes dark. The navigation solver uses the underlying terrain. |
-| Integrity | Local SHA-256 records link to the previous digest. The audit challenges the player with a modified copy. Verification also checks accounting and water consistency. Integrity is the fraction of valid records. This is a local simulation. Anyone controlling the client could rewrite the complete ledger or save. |
-| Replay | Timed position and event samples reconstruct the route, resources, worm sightings and decision points on a map. The replay belongs to the current run. |
-
-## Progression
-
-Every 150 XP advances one level. Spice deliveries, confirmed defenses, security checks, remaining water on a win and keeping the fleet intact earn XP. Credits purchase shared upgrades and the Whisper. Regional selection, owned vehicles, crew, settings, XP, credits and completed regions stay in this browser on this device. Clearing storage resets them. The standalone file and hosted game have separate storage.
-
-| Level | Region | Rule |
-| --- | --- | --- |
-| 1 | Windward Gate | Introductory route |
-| 2 | Ember Flats | Higher vibration |
-| 3 | Silt Valley | 20% less starting water |
-| 4 | Crown Ridge | Extra rock corridors |
-| 5 | Saltglass Reach | Audit every delivery |
-| 6 | Stormwall Pass | Frequent storms and radar outages |
-
-The world map, ledger, replay and garage belong to this expedition. Only the chosen region is loaded for play.
+See [asset credits](ASSET-SOURCES.md) and the license files under `licenses/`.
