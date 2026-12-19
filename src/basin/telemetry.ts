@@ -45,3 +45,10 @@ export function decisionMarkers(frames: Run3D["frames"]) {
   });
   return result;
 }
+
+// Apply the ceiling before rounding. 20/21 is already above 95%.
+export function confidenceText(share: number) {
+  return share > 0.95 ? "95%+" : Math.round(share * 100) + "%";
+}
+export const confidenceNote =
+  "Confidence = how many of 21 simulated sensor readings agree. It is a rule-based estimate, not a trained model.";

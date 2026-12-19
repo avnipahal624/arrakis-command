@@ -148,6 +148,8 @@ it.each(regions.map((r, i) => [i, r[0]] as const))(
     const s = new Run3D({ ...defaults(), area }, () => 0.43);
     const result = play(s, false);
     console.log("REGION", name, JSON.stringify(result));
+    expect(result.clockSeconds).toBeGreaterThanOrEqual(150);
+    expect(result.clockSeconds).toBeLessThanOrEqual(270);
     expect(s.panel).toBe("won");
     expect(s.bank).toBe(200);
     expect(s.water).toBeGreaterThan(0);

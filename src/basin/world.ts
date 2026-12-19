@@ -26,7 +26,7 @@ export function createWorld(
   const [r, g, b] = grade.fog;
   const ground = new Ground();
   const params = new URLSearchParams(location.search);
-  const meter = new FrameCounter();
+  const meter = new FrameCounter(params.get("stats") === "1");
   scene.fog = new T.Fog((r << 16) | (g << 8) | b, 12, grade.far);
   const gl =
     params.get("renderer") === "cpu"
@@ -130,9 +130,7 @@ export function createWorld(
   const foot = add(shade);
   foot.scale.set(0.17, 1, 0.27);
   const tracks: Track[] = [];
-  let low = s.profile.low,
-    adaptive = false,
-    slow = 0;
+  let low = s.profile.low;
   let last = { x: s.x, z: s.z },
     focus = 0,
     aim = 0,
@@ -158,11 +156,7 @@ export function createWorld(
       );
       renderer.setSize(w, h, false);
     }
-    const res = low
-      ? Math.min(0.42, 440 / w)
-      : adaptive
-        ? Math.min(0.65, 604 / w)
-        : 1;
+    const res = low ? Math.min(0.42, 440 / w) : 1;
     cpu?.resize(w * res, h * res);
   }
   resize();
@@ -228,10 +222,6 @@ export function createWorld(
   }
   function draw(dt: number) {
     const { x, z, yaw, riding, age, worm: beast } = s;
-    if (cpu && !adaptive && dt > 0.14 && ++slow > 5) {
-      adaptive = true;
-      resize();
-    }
     if (low !== s.profile.low) resize();
     rotor = spin(rotor, s.mining, dt);
     drill.position.set(-2.95, 0.63 - (0.87 * rotor) / 19, 0.83);
@@ -660,18 +650,7 @@ export function createWorld(
   return {
     draw,
     meter,
-    diagnostics: params.get("stats") === "1",
-    get quality() {
-      return (
-        (cpu ? "Software" : "WebGL 2") +
-        " · " +
-        (low ? "Low" : "High") +
-        " · " +
-        canvas.width +
-        " × " +
-        canvas.height
-      );
-    },
+    rendererName: cpu ? "Software fallback" : "GPU · WebGL 2",
     rotate: (dx: number, dy: number) => {
       orbit -= dx * 0.005;
       pitch = clamp(pitch + dy * 0.003, -0.35, 0.42);

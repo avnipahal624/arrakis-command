@@ -36,7 +36,12 @@ import {
   upgrade,
   type Profile,
 } from "./progress";
-import { cargoStatus, warningRate } from "./telemetry";
+import {
+  cargoStatus,
+  warningRate,
+  confidenceText,
+  confidenceNote,
+} from "./telemetry";
 import { HeartPulse } from "lucide-react";
 import { Radar, Plans, Ledger, Replay, clock, WaterLine } from "./Intel";
 import "./basin.css";
@@ -55,6 +60,7 @@ import {
 } from "lucide-react";
 import "./hud.css";
 import "./expansion.css";
+import "./readability.css";
 
 type Prefs = { p: Profile; save: (partial: Partial<Profile>) => void };
 function Options({ p, save }: Prefs) {
@@ -585,6 +591,7 @@ function Expedition({
   guided: boolean;
   speaker: React.ReactNode;
 }) {
+  const [slowPrompt, offerLow] = useState(false);
   const [, update] = useState(0),
     [issue, error] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -691,6 +698,14 @@ function Expedition({
               arrowright: "d",
             } as Record<string, string>
           )[a] || a;
+      if (k === "f3" || k === "p") {
+        ev.preventDefault();
+        if (ev.type === "keydown" && !ev.repeat) {
+          scene.meter.toggle();
+          update((i) => i + 1);
+        }
+        return;
+      }
       if (
         s.panel !== "play" &&
         ev.type === "keydown" &&
@@ -731,8 +746,15 @@ function Expedition({
       }
       bus.current?.tick(s);
       if (s.panel === "play" || ui === 0) {
-        scene.draw(delta);
-        scene.meter.sample(t);
+        try {
+          scene.draw(delta);
+        } catch (err) {
+          console.error(err);
+          error(true);
+          bus.current?.silence();
+          return;
+        }
+        if (scene.meter.sample(t, s.profile.low)) offerLow(true);
       } else if (lastPanel !== s.panel) scene.meter.reset();
       if (
         lastPanel !== s.panel ||
@@ -888,19 +910,44 @@ function Expedition({
         <div className="veil">
           <section>
             <h2>Scene unavailable</h2>
+            <p>
+              The browser could not draw the 3D scene. Check that canvas
+              graphics are enabled and try again.
+            </p>
             <button onClick={reset}>Try again</button>
             <button onClick={leave}>Main menu</button>
           </section>
         </div>
       ) : s.panel === "play" ? (
         <>
-          {world.current?.diagnostics && (
-            <output className="frameMeter">
-              {world.current.quality} ·{" "}
+          {world.current?.meter.visible && (
+            <output className="frameMeter" aria-live="off">
+              {world.current.rendererName} · {p.low ? "Low" : "High"} ·{" "}
               {world.current.meter.fps
-                ? world.current.meter.fps + " FPS over 5 s"
-                : "Measuring…"}
+                ? world.current.meter.fps + " FPS"
+                : "Measuring FPS…"}
             </output>
+          )}
+          {slowPrompt && !p.low && !s.worm && !s.pending && (
+            <aside
+              className="resolutionOffer"
+              aria-label="Resolution suggestion"
+            >
+              <span>
+                Below 24 FPS over 5 seconds. Switch to Low resolution?
+              </span>
+              <div>
+                <button
+                  onClick={() => {
+                    offerLow(false);
+                    save({ low: true });
+                  }}
+                >
+                  Switch to Low
+                </button>
+                <button onClick={() => offerLow(false)}>Keep High</button>
+              </div>
+            </aside>
           )}
           <div className="wgorders">
             <small>
@@ -1008,6 +1055,11 @@ function Expedition({
                 Worm sign · {Math.round(dist(s, s.worm))} m ·{" "}
                 {s.decoy ? "Decoy active · " : ""}
                 {s.worm.hp} {s.worm.hp === 1 ? "hit" : "hits"} left
+                {s.wormConfidence !== undefined && (
+                  <span className="warningConfidence">
+                    Forecast confidence {confidenceText(s.wormConfidence)}
+                  </span>
+                )}
               </b>
               <progress
                 aria-label="Seconds to contact"
@@ -1026,10 +1078,13 @@ function Expedition({
             <div className="notice">
               Rule-based · If drilling, worm in ~{forecast.steps} dig
               {forecast.steps === 1 ? "" : "s"} · {forecast.seconds.toFixed(1)}{" "}
-              s · {forecast.confidence}% confidence
+              s · {confidenceText(forecast.agreement)} confidence
               <br />
               {s.digs} {s.digs === 1 ? "dig" : "digs"} · {risk}% vibration →{" "}
               {forecast.risk}% after {forecast.digs} more
+              {!hasPlanned.current && (
+                <span className="forecastNote">{confidenceNote}</span>
+              )}
             </div>
           ) : s.age < s.until ? (
             <div className="notice">{s.message}</div>
@@ -1098,6 +1153,7 @@ function Expedition({
                   {regions[s.profile.area][0]}　/　{clock(s.time)}
                 </small>
                 <h2>Paused</h2>
+                <div className="fpsShortcut">F3 or P · Toggle frame rate</div>
                 <button className="wglaunch" onClick={close}>
                   Resume
                 </button>
@@ -1177,9 +1233,15 @@ function Expedition({
                   {s.miss === 1 ? "false alarm" : "false alarms"}{" "}
                   {s.pending ? "· 1 unresolved" : ""} ·{" "}
                   {s.hit + s.miss
-                    ? Math.round((100 * s.hit) / (s.hit + s.miss)) +
-                      "% precision"
+                    ? "Precision " + s.hit + "/" + (s.hit + s.miss)
                     : "No settled warnings"}
+                  {s.lastConfidence !== undefined && (
+                    <>
+                      <br />
+                      Last forecast confidence{" "}
+                      {confidenceText(s.lastConfidence)}
+                    </>
+                  )}
                   <br />A warning counts if a worm surfaces before its deadline.
                 </p>
                 <p>
@@ -1188,6 +1250,12 @@ function Expedition({
                   {s.caught} {s.caught === 1 ? "check" : "checks"} passed ·{" "}
                   {ledger.score}% integrity
                 </p>
+                {world.current && world.current.meter.average !== null && (
+                  <div className="fpsRecord">
+                    {world.current.rendererName} · {world.current.meter.average}{" "}
+                    FPS average while enabled
+                  </div>
+                )}
                 {!demo && (
                   <div className="xpSummary" aria-label="XP breakdown">
                     {earned.breakdown.map(({ label, xp }) => (

@@ -97,24 +97,46 @@ export function spin(rpm: number, on: boolean, dt: number) {
 // Real animation-frame intervals, excluding menus and pauses.
 export class FrameCounter {
   private start: number | null = null;
+  private last = 0;
   private frames = 0;
+  private recordedFrames = 0;
+  private recordedMs = 0;
+  private offered = false;
   fps = 0;
+  constructor(public visible = false) {}
+  toggle() {
+    this.visible = !this.visible;
+    this.recordedFrames = this.recordedMs = 0;
+  }
+  get average() {
+    if (!this.visible || !this.recordedMs) return null;
+    return Math.round((10000 * this.recordedFrames) / this.recordedMs) / 10;
+  }
+  // A pause, resize or resolution change ends the current sampling window.
   reset() {
     this.start = null;
     this.frames = 0;
     this.fps = 0;
   }
-  sample(ms: number) {
+  sample(ms: number, low = false) {
     if (this.start === null) {
-      this.start = ms;
-      return;
+      this.last = this.start = ms;
+      return false;
     }
+    if (this.visible) {
+      this.recordedFrames++;
+      this.recordedMs += ms - this.last;
+    }
+    this.last = ms;
     this.frames++;
     const elapsed = ms - this.start;
-    if (elapsed >= 5000) {
-      this.fps = Math.round((10000 * this.frames) / elapsed) / 10;
-      this.start = ms;
-      this.frames = 0;
-    }
+    if (elapsed < 5000) return false;
+    const rate = (1000 * this.frames) / elapsed;
+    this.fps = Math.round(rate * 10) / 10;
+    this.start = ms;
+    this.frames = 0;
+    if (low || this.offered || rate >= 24) return false;
+    this.offered = true;
+    return true;
   }
 }

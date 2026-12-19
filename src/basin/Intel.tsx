@@ -1,6 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
-import { Run3D, dist, dock, blocked, length, clamp, type Point } from "./sim";
-import { decisionMarkers, type Marker } from "./telemetry";
+import { Run3D, dist, dock, blocked, clamp, type Point } from "./sim";
+import { routeDifference, routeMetrics } from "./routes";
+import {
+  confidenceText,
+  confidenceNote,
+  decisionMarkers,
+  type Marker,
+} from "./telemetry";
 import { Droplet, TriangleAlert } from "lucide-react";
 import { navigation, recommendation } from "./operations";
 import { Relief, Survey, surveyView } from "./Cartography";
@@ -356,8 +362,7 @@ export function Plans({
     [goal],
   );
   const [a, b] = goal ? probePaths : [fast.path, safe.path];
-  const loss = (path: Point[]) => path.reduce((n, v) => n + s.exposure(v), 0);
-  const saving = loss(a) ? Math.round(100 * (1 - loss(b) / loss(a))) : 0;
+  const routes = [routeMetrics(s, a), routeMetrics(s, b)];
   function select(k: number) {
     set(k);
     probe(null);
@@ -412,8 +417,7 @@ export function Plans({
           />
           <div className="units">
             One dig is a {s.digTime} s drill cycle costing 2 water. Each pulse
-            costs {s.config.pulseCost} water. Your hold fits {s.cap} spice. Worm
-            times assume drilling starts at 0% vibration.
+            costs {s.config.pulseCost} water. Your hold fits {s.cap} spice.
           </div>
           <div className="surveyHint">
             {s.storm
@@ -451,8 +455,8 @@ export function Plans({
                       "You are at the depot"
                     ) : (
                       <>
-                        {Math.round(p.metres)} m · {p.cost} water{" "}
-                        {v ? "round trip" : "home"} · {p.seconds} s
+                        {Math.round(p.metres)} m · {p.seconds} s · {p.cost}{" "}
+                        water {v ? "round trip" : "home"}
                       </>
                     )}
                   </span>
@@ -475,7 +479,7 @@ export function Plans({
                       {p.load > 0 && (
                         <span>
                           Worm in ~{pred!.seconds.toFixed(1)} s ·{" "}
-                          {pred!.confidence}% confidence
+                          {confidenceText(pred!.agreement)} confidence
                         </span>
                       )}
                     </>
@@ -492,6 +496,9 @@ export function Plans({
               );
             })}
           </div>
+          <div className="forecastNote">
+            {confidenceNote} Times assume 0% initial vibration.
+          </div>
           <div className="routeTarget">
             <b>
               {goal
@@ -505,43 +512,37 @@ export function Plans({
             )}
           </div>
           <div className="paths">
-            {[a, b].map((path, k) => (
+            {routes.map((metrics, k) => (
               <button
                 key={k}
                 aria-pressed={!goal && policy === (k ? "safe" : "fast")}
-                disabled={!path.length || !!goal}
+                disabled={!metrics || !!goal}
                 onClick={() => choose(k ? "safe" : "fast")}
               >
                 <b>
                   <i />
                   {k ? "Safest" : "Fastest"}
                 </b>
-                <span>
-                  {!path.length
-                    ? "Blocked"
-                    : path.length +
-                      " moves · " +
-                      Math.ceil(length(s, path) / s.interval) +
-                      " water"}
-                </span>
-                {!!path.length && (
-                  <span>{Math.round(loss(path) * 10) / 10} exposure</span>
+                {metrics ? (
+                  <>
+                    <span>
+                      {metrics.distance} m · {metrics.seconds} s ·{" "}
+                      {metrics.water} water
+                    </span>
+                    <span>{metrics.exposure}% exposure</span>
+                  </>
+                ) : (
+                  <span>Blocked</span>
                 )}
               </button>
             ))}
           </div>
           <div className="reason">
-            {!a.length || !b.length
-              ? "No passable route."
-              : points(a) === points(b)
-                ? "Both routes follow the same path."
-                : "Detour " +
-                  fmt(Math.round(length(s, b) - length(s, a))) +
-                  " m · " +
-                  fmt(b.length - a.length) +
-                  " moves · " +
-                  fmt(-saving) +
-                  "% exposure"}
+            {a.length && points(a) === points(b)
+              ? "Both routes follow the same path."
+              : routes[0] && routes[1]
+                ? "Safest vs fastest · " + routeDifference(routes[0], routes[1])
+                : "No passable route."}
           </div>
           <p className="advice">
             {goal ? (
@@ -690,7 +691,10 @@ export function Replay({ s, back }: { s: Run3D; back: () => void }) {
     return () => clearInterval(id);
   }, [running, end]);
   const f = s.frames[frame],
-    events = s.frames.slice(0, frame + 1).reverse(),
+    event = s.frames
+      .slice(0, frame + 1)
+      .reverse()
+      .find((v) => v.msg),
     markers = useMemo(() => decisionMarkers(s.frames), [s]);
   const jump = (index: number) => {
     seek(index);
@@ -705,7 +709,10 @@ export function Replay({ s, back }: { s: Run3D; back: () => void }) {
           <Radar large s={s} frame={frame} markers={markers} jump={jump} />
         </div>
         <div className="choices">
-          <h2>{events.find((v) => v.msg)?.msg}</h2>
+          <h2>{event?.msg}</h2>
+          {event?.warningShare !== undefined && (
+            <b>{confidenceText(event.warningShare)} forecast confidence</b>
+          )}
           <p>
             {f.cargo} cargo · {f.bank} delivered · {f.water} water
           </p>

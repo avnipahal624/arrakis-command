@@ -315,6 +315,8 @@ export class Run3D {
   hit = 0;
   miss = 0;
   pending = 0;
+  lastConfidence?: number;
+  wormConfidence?: number;
   lastFrame = 0;
   frames: (Point & {
     t: number;
@@ -322,6 +324,7 @@ export class Run3D {
     bank: number;
     water: number;
     msg: string;
+    warningShare?: number;
     tip: string;
     decision?: Decision;
     yaw: number;
@@ -389,6 +392,7 @@ export class Run3D {
       bank: this.bank,
       water: Math.ceil(this.water),
       msg,
+      warningShare: msg === "Warning" ? this.lastConfidence : undefined,
       tip,
       decision,
       yaw: this.yaw,
@@ -461,6 +465,7 @@ export class Run3D {
       seconds,
       digs,
       risk: Math.round(after),
+      agreement: matches / 21,
       confidence: Math.round((matches / 21) * 100),
       steps: Math.max(1, Math.ceil((seconds + progress) / this.digTime)),
     };
@@ -470,7 +475,8 @@ export class Run3D {
     const p = this.predict();
     if (p && p.seconds <= this.lead) {
       this.pending = this.age + p.seconds + 1.1;
-      this.capture("Warning · " + p.confidence + "%");
+      this.lastConfidence = p.agreement;
+      this.capture("Warning");
       this.call("Tremors rising, Commander.");
     }
   }
@@ -1075,6 +1081,7 @@ export class Run3D {
         heading: 0,
       };
       this.cue("alarm");
+      this.wormConfidence = this.pending ? this.lastConfidence : undefined;
       if (this.pending) {
         this.hit++;
         this.pending = 0;

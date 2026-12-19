@@ -1,3 +1,4 @@
+import { Script } from "node:vm";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 const read = (p) => readFileSync("dist/" + p, "utf8");
 const uri = (p) => {
@@ -33,6 +34,50 @@ const js = read(index.match(/src="\/([^"]+\.js)"/)[1]).replace(
 );
 if (/<\/script/i.test(js) || /\/assets\//.test(js + css))
   throw Error("External references in offline bundle");
+// Reject accidental runtime dependencies, including new module chunks.
+if (
+  /\b(?:fetch|import|importScripts|Worker|SharedWorker)\s*\(|\b(?:import\.meta|serviceWorker)\b/.test(
+    js,
+  )
+)
+  throw Error("Standalone games must not load code or assets at runtime");
+// Parsing as a classic script also rejects static imports and exports.
+const inline = '(function(){"use strict";\n' + js + "\n})();";
+new Script(inline);
+const startup = `
+<div id="startup" role="alert" style="padding:3rem;color:#ffda99;font:20px/1.5 sans-serif">
+  Arrakis Command is starting. If this message remains, enable JavaScript and reopen the complete HTML file.
+</div>
+<script>
+(function () {
+  const message = document.getElementById("startup");
+  const root = document.getElementById("root");
+  let done = false;
+  function finish(reason) {
+    if (done) return;
+    done = true;
+    window.removeEventListener("error", onError);
+    if (reason) message.textContent = "Arrakis Command could not start. " + reason + " Reopen the complete HTML file in an up-to-date browser.";
+    else message.remove();
+  }
+  function onError(event) {
+    finish(event.message || "The game script failed to initialize.");
+  }
+  window.addEventListener("error", onError);
+  function check() {
+    if (root && root.querySelector("main")) finish();
+    else finish("The game did not draw its opening screen.");
+  }
+  const observer = new MutationObserver(function () {
+    if (root.querySelector("main")) {
+      observer.disconnect();
+      finish();
+    }
+  });
+  observer.observe(root, { childList: true });
+  setTimeout(function () { observer.disconnect(); check(); }, 12000);
+})();
+</script>`;
 const result = index
   .replace("<html ", "<html data-offline ")
   .replace(
@@ -44,7 +89,7 @@ const result = index
     /<link rel="stylesheet".*?>/,
     () => "<style>" + data + css + "</style>",
   )
-  .replace("</body>", () => '<script type="module">' + js + "</script></body>");
+  .replace("</body>", () => startup + "<script>" + inline + "</script></body>");
 // Verify both entry points before writing either deliverable.
 const demo = result.replace(
   "<html data-offline ",
@@ -57,7 +102,8 @@ if (
   !result.includes("data:font/woff2;base64,") ||
   !result.includes("data:image/webp;base64,") ||
   /<(script|img|link)\b[^>]*\s(?:src|href)=/i.test(result) ||
-  !result.includes('<script type="module">') ||
+  result.includes('<script type="module">') ||
+  !result.includes('id="startup"') ||
   !result.includes("<style>")
 )
   throw Error(

@@ -1,0 +1,161 @@
+/* Keep decision text independent of the compact HUD's responsive rules. */
+.wgwind .veil.wgmap .routeInfo button :is(span, b),
+.wgwind .veil.wgmap .routeInfo .inline,
+.wgwind .veil.wgmap .routeInfo .row button,
+.wgwind .veil.wgmap .mapTitle > div,
+.wgwind .veil.wgmap button.beacon span,
+.wgwind .veil.wgmap .surveyKey,
+.wgwind .veil.wgmap .surveyHint,
+.wgwind .veil.wgmap .reason,
+.wgwind .veil.wgmap .advice,
+.wgwind .veil.wgmap .units {
+  font-size: 18px;
+}
+.wgwind .veil.wgmap .routeInfo .choices em,
+.wgwind .wgmap .surveyPlate :is(.ruler, .north) {
+  font-size: 16px;
+  letter-spacing: 0.015em;
+}
+.wgwind .veil.wgmap .routeInfo .choices button {
+  letter-spacing: 0.025em;
+  gap: 3px;
+  padding: 9px 12px;
+}
+.wgwind .wgmap .routeInfo .paths button {
+  padding: 8px 12px;
+  border-color: #566268;
+  gap: 3px;
+}
+.wgwind .wgmap .paths button[aria-pressed="true"]:first-child {
+  border-color: #ffcf8e;
+}
+.wgwind .wgmap .routeTarget {
+  margin: 0;
+}
+.wgwind .wgmap .routeInfo .advice {
+  min-height: 3.75em;
+  padding-top: 7px;
+  line-height: 1.13;
+}
+.wgwind .wgmap .routeInfo .reason {
+  color: #ffdc9d;
+}
+.wgwind .forecastNote {
+  display: block;
+  font: 600 16px/1.2 var(--label);
+  color: #c7d5da;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+.wgwind .notice .forecastNote {
+  margin-top: 6px;
+}
+.wgwind .alert .warningConfidence {
+  display: block;
+  font-size: 18px;
+  text-transform: none;
+  color: #ffebcd;
+}
+.wgwind
+  .veil:is(.wgaudit, .wglog)
+  :is(
+    small,
+    .entries button,
+    .entries button span,
+    .entries code,
+    .row,
+    .auditHead,
+    p
+  ) {
+  font-size: 18px;
+}
+.wgwind .veil:is(.wgaudit, .wglog) .entries code {
+  font-weight: 500;
+}
+.wgwind .veil:is(.wgaudit, .wglog) .entries button {
+  padding-block: 9px;
+}
+.wgwind .veil:is(.wgaudit, .wglog) .entries button em {
+  font-size: 18px;
+}
+.wgwind .veil:is(.wgaudit, .wglog) .entries button:focus-visible {
+  outline-offset: -3px;
+}
+.wgwind .veil.wgaudit section {
+  gap: 9px;
+}
+.wgwind .veil.wgaudit h2,
+.wgwind .veil.wgaudit p {
+  margin: 0;
+}
+@media (min-width: 1100px) {
+  .wgwind .wgmap .routeLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(570px, 1.11fr);
+    gap: clamp(22px, 2.4vw, 38px);
+  }
+  .wgwind .wgmap .surveyBox {
+    width: min(100%, 72vh);
+  }
+  .wgwind .wgmap .surveyKey {
+    margin: 9px 0;
+  }
+  .wgwind .wgmap .routeInfo {
+    gap: clamp(7px, 1.1vh, 12px);
+  }
+  .wgwind .wgmap .routeInfo .choices button {
+    min-height: 112px;
+  }
+  .wgwind .veil:is(.wgaudit, .wglog) :is(.entries button, .auditHead) {
+    grid-template-columns: minmax(0, 1fr) 19% 19%;
+  }
+}
+.wgwind .frameMeter {
+  font: 600 16px/1.1 var(--label);
+  top: 0;
+  padding: 1px 7px;
+  color: #c2f7f3;
+  white-space: nowrap;
+}
+.wgwind .resolutionOffer {
+  position: absolute;
+  z-index: 3;
+  bottom: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #101a20f5;
+  border-top: 2px solid #f5c686;
+  padding: 12px 18px;
+  width: min(440px, 90vw);
+  font: 600 19px/1.2 var(--label);
+  text-align: center;
+}
+.resolutionOffer div {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 10px;
+}
+.wgwind .resolutionOffer button {
+  font-size: 18px;
+  border: 1px solid #ffda99;
+  letter-spacing: 0.04em;
+  justify-content: center;
+}
+.wgwind .resolutionOffer button:first-child {
+  background: #ffda99;
+  color: #151c21;
+}
+.wgwind .fpsRecord,
+.wgwind .fpsShortcut {
+  font: 600 18px var(--label);
+  color: #a9e0ea;
+}
+.wgwind .veil:is(.wgaudit, .wglog) .row span,
+.wgwind .veil:is(.wgaudit, .wglog) button,
+.wgwind .veil:is(.wgaudit, .wglog) .auditHead span {
+  font-size: 18px;
+}
+/* Keep absolutely positioned screen-reader labels inside the ledger scroller. */
+.wgwind .veil:is(.wgaudit, .wglog) .entries {
+  position: relative;
+}
