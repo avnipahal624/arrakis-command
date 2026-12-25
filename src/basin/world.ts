@@ -2,6 +2,16 @@ import * as T from "three";
 import { Ground, type Track } from "./ground";
 import { grades, breach, spin, ease, FrameCounter } from "./lighting";
 import * as M from "./mesh";
+import { courtyard, grove, foliage } from "./garden";
+import { cistern } from "./cistern";
+import { atmosphere, pollen } from "./atmosphere";
+import {
+  mineralMap,
+  plateDetails,
+  weathered,
+  dunes,
+  duneGrid,
+} from "./materials";
 import { Raster, surface, sky } from "./draw";
 import {
   Run3D,
@@ -39,15 +49,38 @@ export function createWorld(
   const clouds = sky(s.profile.area),
     bg = back.getContext("2d")!,
     fx = front.getContext("2d")!;
-  const mat = [false, true].map(
-    (sand) =>
-      new T.MeshBasicMaterial({
+  const noiseMap = mineralMap(),
+    rockMap = surface(),
+    sandMap = surface(true);
+  const hdr = !!renderer?.extensions.has("EXT_color_buffer_float");
+  const light = renderer
+    ? atmosphere(renderer, scene, cam, s.profile.area, clouds, noiseMap, hdr)
+    : null;
+  const basic = (map: T.Texture) =>
+    new T.MeshBasicMaterial({ map, vertexColors: true, side: T.DoubleSide });
+  const mat = renderer
+    ? [weathered(rockMap, noiseMap), dunes(sandMap, rockMap, noiseMap, ground)]
+    : [basic(rockMap), basic(sandMap)];
+  const garden = grove(384 + s.profile.area, !!cpu);
+  const channels = courtyard();
+  const leaves = renderer ? foliage(garden.sprays) : null;
+  const water = renderer
+    ? cistern(channels.water, noiseMap, scene.fog!.color, hdr)
+    : null;
+  const particles = renderer ? pollen() : null;
+  if (leaves) scene.add(leaves);
+  if (water) scene.add(water.mirror);
+  if (particles) scene.add(particles.motes);
+  const glowMaterial = renderer
+    ? new T.MeshStandardMaterial({
+        map: rockMap,
         vertexColors: true,
-        map: surface(sand),
+        roughness: 0.33,
         side: T.DoubleSide,
-      }),
-  );
-  ground.bind(mat[1]);
+        emissive: 0xff6415,
+        emissiveIntensity: 0.89,
+      })
+    : null;
   const geometries = new Set<T.BufferGeometry>();
   function add(
     m: M.Shape | T.BufferGeometry,
@@ -55,12 +88,27 @@ export function createWorld(
     sand = false,
   ) {
     const geo = m instanceof M.Shape ? m.build() : m;
+    if (renderer && !sand && !geometries.has(geo)) plateDetails(geo);
     geometries.add(geo);
     const obj = new T.Mesh(geo, mat[+sand]);
     obj.userData.terrain = sand;
+    obj.castShadow = !sand;
+    obj.receiveShadow = true;
     parent.add(obj);
     return obj;
   }
+  function staticMesh(shape: M.Shape, span: number, reflect = false) {
+    const groups = cpu ? M.spatialBatches(shape, span) : [shape];
+    for (const batch of groups) add(batch).userData.reflect = reflect;
+  }
+  add(channels.stone);
+  staticMesh(garden.wood, 16, true);
+  if (cpu) {
+    const pool = add(channels.water);
+    pool.userData.flow = noiseMap.image.data;
+  }
+  staticMesh(M.castle(), 28, true);
+  const patches: T.Mesh[] = [];
   if (cpu) {
     // Culling 96 m patches avoids projecting the entire desert on a CPU.
     for (let x = -528; x < 528; x += 96)
@@ -70,11 +118,15 @@ export function createWorld(
           scene,
           true,
         );
-  } else add(M.terrain(s.fields, s.barriers, s.profile.area), scene, true);
-  add(M.castle());
+  } else {
+    const terrain = M.terrain(s.fields, s.barriers, s.profile.area).build();
+    for (const patch of duneGrid(terrain))
+      patches.push(add(patch, scene, true));
+  }
+
   // Skip off-screen outcrop groups before transforming vertices in software.
   for (const rock of s.barriers) add(M.valley([rock], false));
-  add(M.valley([]));
+  staticMesh(M.valley([]), 96);
   const towers = s.fields.map((v) => {
     const o = add(M.mine());
     o.scale.y = 1;
@@ -94,7 +146,7 @@ export function createWorld(
       const guard = man.clone();
       const onDeck = v === 12 || v === 50;
       guard.position.set(
-        k * (onDeck ? 17.1 : 13 + sin(v)),
+        k * (onDeck ? 17.1 : 15.4 + 0.28 * sin(v)),
         onDeck ? 10.6 : 0.04,
         -v,
       );
@@ -106,6 +158,8 @@ export function createWorld(
   const bin = new M.Shape();
   bin.box(0, 0, 0, 2.52, 0.44, 1.56, 0xff8327, 1.45);
   const load = add(bin, car);
+  if (glowMaterial)
+    for (const mesh of [...ore, load]) mesh.material = glowMaterial;
   const scarf = new M.Shape();
   scarf.box(0, 0, 0, 0.175, 0.055, 1.19, 0xc07334);
   const strip = add(scarf, man);
@@ -128,6 +182,7 @@ export function createWorld(
     shade.face([0, 0, 0], dot(j), dot(j + 1), [0, 0, 0], 0x564536, 1);
   }
   const foot = add(shade);
+  foot.castShadow = false;
   foot.scale.set(0.17, 1, 0.27);
   const tracks: Track[] = [];
   let low = s.profile.low;
@@ -155,6 +210,7 @@ export function createWorld(
         low ? 0.68 : Math.min(1.5, window.devicePixelRatio),
       );
       renderer.setSize(w, h, false);
+      light!.resize(low);
     }
     const res = low ? Math.min(0.42, 440 / w) : 1;
     cpu?.resize(w * res, h * res);
@@ -207,6 +263,14 @@ export function createWorld(
   grad.addColorStop(1, "#b78d6100");
   c.fillStyle = grad;
   c.fillRect(0, 0, 96, 96);
+  const plume = c.getImageData(0, 0, 96, 96);
+  const turbulence = noiseMap.image.data;
+  for (let j = 0; j < 96; j++)
+    for (let i = 0; i < 96; i++) {
+      plume.data[(i + 96 * j) * 4 + 3] *=
+        0.42 + (1.35 * turbulence[(i + 256 * j) * 4 + 3]) / 255;
+    }
+  c.putImageData(plume, 0, 0);
   const film = document.createElement("canvas");
   film.width = film.height = 160;
   const filmCtx = film.getContext("2d")!,
@@ -231,7 +295,8 @@ export function createWorld(
     const rig = riding ? s : s.car;
     place(car, rig, rig.yaw, 0.09 + sin(s.walk * 3) * 0.035);
 
-    man.visible = foot.visible = !riding;
+    man.visible = !riding;
+    foot.visible = !riding && (!!cpu || low);
     if (!riding) {
       man.position.set(
         x,
@@ -339,16 +404,29 @@ export function createWorld(
     cam.rotation.set(-depression, -viewYaw, 0, "YXZ");
     cam.updateMatrixWorld();
     const focal = h / (2 * Math.tan((cam.fov * PI) / 360));
-    const horizon = h / 2 - focal * Math.tan(depression),
-      sw = focal * PI * 2,
-      sh = focal * 1.17;
-    bg.fillStyle = "rgb(" + grade.fog.join(",") + ")";
-    bg.fillRect(0, 0, w, h);
-    const start = w / 2 - (angle(viewYaw) / (2 * PI) + 0.5) * sw;
-    for (let i = -2; i <= 2; i++)
-      bg.drawImage(clouds, start + sw * i, horizon - sh, sw + 1, sh + 2);
-    if (renderer) renderer.render(scene, cam);
-    else cpu!.draw(scene, cam);
+    const visualTime = s.profile.reduce ? 0 : age;
+    if (light && water && particles) {
+      // Cull only fully fogged tiles by view depth, including at wide aspect ratios.
+      const view = cam.matrixWorldInverse.elements;
+      for (const patch of patches) {
+        const { center, radius } = patch.geometry.boundingSphere!;
+        const depth = -(view[2] * center.x + view[10] * center.z + view[14]);
+        patch.visible = depth < grade.far + radius + 12;
+      }
+      water.update(z, visualTime, low);
+      particles.update(x, Y, z, visualTime, !!s.storm, low);
+      light.render(x, z, visualTime, load, s.cargo / s.cap);
+    } else {
+      const horizon = h / 2 - focal * Math.tan(depression),
+        sw = focal * PI * 2,
+        sh = focal * 1.17;
+      bg.fillStyle = "rgb(" + grade.fog.join(",") + ")";
+      bg.fillRect(0, 0, w, h);
+      const start = w / 2 - (angle(viewYaw) / (2 * PI) + 0.5) * sw;
+      for (let i = -2; i <= 2; i++)
+        bg.drawImage(clouds, start + sw * i, horizon - sh, sw + 1, sh + 2);
+      cpu!.draw(scene, cam, visualTime, !low);
+    }
     fx.clearRect(0, 0, w, h);
     if (beast && motion) {
       const p = project(beast.x, height(beast.x, beast.z), beast.z);
@@ -557,7 +635,7 @@ export function createWorld(
     if (z < 60) {
       for (const side of [-1, 1])
         for (let j = -3; j <= 12; j++) {
-          const point = project(10.8 * side, 1.1, 5 * j);
+          const point = project(11.65 * side, 1.1, 5 * j);
           if (point.ok && Math.abs(5 * j - dz) < 55)
             glow(
               point.x,
@@ -662,10 +740,23 @@ export function createWorld(
     dispose() {
       window.removeEventListener("resize", resize);
       geometries.forEach((g) => g.dispose());
-      mat.forEach((m) => {
-        m.map!.dispose();
-        m.dispose();
-      });
+      for (const resource of [
+        ...mat,
+        rockMap,
+        sandMap,
+        noiseMap,
+        glowMaterial,
+        water,
+        particles,
+        light,
+      ])
+        resource?.dispose();
+      if (leaves) {
+        leaves.material.alphaMap!.dispose();
+        leaves.material.dispose();
+        leaves.geometry.dispose();
+        leaves.dispose();
+      }
       ground.texture.dispose();
       renderer?.dispose();
     },

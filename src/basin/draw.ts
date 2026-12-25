@@ -1,4 +1,5 @@
 import * as T from "three";
+import { waterHeight } from "./delta";
 import { grades } from "./lighting";
 import type { Ground } from "./ground";
 import { clamp } from "./sim";
@@ -164,15 +165,53 @@ export class Raster {
     this.depth = new Float32Array(this.w * this.h);
     this.image = this.ctx.createImageData(this.w, this.h);
   }
-  draw(scene: T.Scene, cam: T.PerspectiveCamera) {
+  private flow?: Uint8Array;
+  private phase = 0;
+  private pool?: Raster;
+  private reflected?: Raster;
+  private readonly mirror = new T.Matrix4()
+    .makeScale(1, -1, 1)
+    .setPosition(0, 2 * waterHeight, 0);
+  draw(scene: T.Scene, cam: T.PerspectiveCamera, clock = 0, mirrors = true) {
+    scene.updateMatrixWorld();
+    this.reflected = undefined;
+    if (
+      mirrors &&
+      Math.abs(cam.position.z + 12) < 89 &&
+      Math.abs(cam.position.x) < 66
+    ) {
+      // The fallback reflects just the static architecture and planting.
+      // A quarter-width buffer is enough under the ripples.
+      this.pool ??= new Raster(document.createElement("canvas"), this.grade);
+      if (
+        this.pool.w !== floor(this.w / 4) ||
+        this.pool.h !== floor(this.h / 4)
+      )
+        this.pool.resize(this.w / 4, this.h / 4);
+      this.pool.pass(scene, cam, true);
+      this.reflected = this.pool;
+    }
+    this.phase = Math.floor(clock * 28);
+    this.pass(scene, cam, false);
+    this.ctx.putImageData(this.image, 0, 0);
+  }
+  private pass(scene: T.Scene, cam: T.PerspectiveCamera, mirror: boolean) {
     this.f = this.h * 0.5 * cam.projectionMatrix.elements[5];
     this.depth.fill(0);
     this.image.data.fill(0);
-    scene.updateMatrixWorld();
+    const view = mirror
+      ? new T.Matrix4().multiplyMatrices(cam.matrixWorldInverse, this.mirror)
+      : cam.matrixWorldInverse;
     this.frustum.setFromProjectionMatrix(
-      this.clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+      this.clip.multiplyMatrices(cam.projectionMatrix, view),
     );
+    // Match the frustum to the depth where surfaces disappear into fog.
+    const far = mirror ? 100 : Math.min(315, this.grade.far);
+    this.frustum.planes[4].constant += far - cam.far;
+    const side = (this.w * 0.5) / this.f;
+    const top = (this.h * 0.5) / this.f;
     scene.traverseVisible((o) => {
+      if (mirror && !o.userData.reflect) return;
       if (!(o instanceof T.Mesh) || !this.frustum.intersectsObject(o)) return;
       const g = o.geometry as T.BufferGeometry,
         p = g.attributes.position.array,
@@ -180,11 +219,9 @@ export class Raster {
         uv = g.attributes.uv.array,
         ix = g.index!.array;
       this.terrain = o.userData.terrain === true;
+      this.flow = o.userData.flow;
       const tex = o.material.map.image.data as Uint8Array;
-      const e = this.view.multiplyMatrices(
-        cam.matrixWorldInverse,
-        o.matrixWorld,
-      ).elements;
+      const e = this.view.multiplyMatrices(view, o.matrixWorld).elements;
       if (this.verts.length < p.length) this.verts = new Float32Array(p.length);
       const v = this.verts;
       for (let i = 0; i < p.length; i += 3) {
@@ -202,8 +239,15 @@ export class Raster {
           az = v[a + 2],
           bz = v[b + 2],
           cz = v[d + 2];
-        if (az > 315 && bz > 315 && cz > 315) continue;
-        const side = (this.w * 0.5) / this.f;
+        // Both reflected meshes use world coordinates. Omit submerged paving.
+        if (mirror && Math.max(p[a + 1], p[b + 1], p[d + 1]) <= waterHeight)
+          continue;
+        if (az > far && bz > far && cz > far) continue;
+        if (
+          (v[a + 1] > az * top && v[b + 1] > bz * top && v[d + 1] > cz * top) ||
+          (v[a + 1] < -az * top && v[b + 1] < -bz * top && v[d + 1] < -cz * top)
+        )
+          continue;
         if (
           (v[a] > az * side && v[b] > bz * side && v[d] > cz * side) ||
           (v[a] < -az * side && v[b] < -bz * side && v[d] < -cz * side)
@@ -293,7 +337,6 @@ export class Raster {
         }
       }
     });
-    this.ctx.putImageData(this.image, 0, 0);
   }
   tri(
     ax: number,
@@ -412,6 +455,33 @@ export class Raster {
           buf[j] = r * shade + fr * fog;
           buf[j + 1] = g * shade + fg * fog;
           buf[j + 2] = b * shade + fb * fog;
+        }
+        if (this.flow) {
+          // Shallow ripples with grazing-angle sky colour on the software path.
+          const row = (Math.floor((V - U) * 328) + this.phase) & 255;
+          const col = Math.floor(U * 147) & 255;
+          const n = this.flow[(row * 256 + col) * 4 + 3] / 255;
+          const light =
+            Math.max(0, n - 0.39) * 0.57 + Math.min(0.32, depth * 0.005);
+          buf[j] = 34 + light * fr;
+          buf[j + 1] = 78 + light * fg;
+          buf[j + 2] = 83 + light * fb;
+          const reflection = this.reflected;
+          if (reflection) {
+            const rx = floor((x * reflection.w) / w + n - 0.5),
+              ry = floor((y * reflection.h) / h + (n - 0.5) * 3);
+            if (rx >= 0 && rx < reflection.w && ry >= 0 && ry < reflection.h) {
+              const pixel = 4 * (ry * reflection.w + rx);
+              const reflected = reflection.image.data;
+              const t = reflected[pixel + 3]
+                ? min(0.6, 0.2 + 0.016 * depth)
+                : 0;
+              for (let k = 0; k < 3; k++)
+                buf[j + k] += (reflected[pixel + k] - buf[j + k]) * t;
+            }
+          }
+          for (let k = 0; k < 3; k++)
+            buf[j + k] += (this.grade.fog[k] - buf[j + k]) * fog;
         }
         if (layer && map && depth < 55) {
           const col = floor((U * 9 - map.origin.x) * 4),

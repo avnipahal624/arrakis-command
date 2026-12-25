@@ -17,24 +17,6 @@ export class Ground {
     this.texture.generateMipmaps = false;
     this.texture.minFilter = T.LinearFilter;
   }
-  bind(mat: T.MeshBasicMaterial) {
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.groundLayer = { value: this.texture };
-      shader.uniforms.originXZ = { value: this.origin };
-      shader.fragmentShader =
-        "uniform sampler2D groundLayer; uniform vec2 originXZ;\n" +
-        shader.fragmentShader.replace(
-          "#include <map_fragment>",
-          `
-       #include <map_fragment>
-       vec2 uvGround=(vec2(vMapUv.x,vMapUv.y-vMapUv.x)*9.0-originXZ)/64.0;
-       if(all(greaterThanEqual(uvGround,vec2(0.)))&&all(lessThan(uvGround,vec2(1.)))){
-         vec4 layer=texture2D(groundLayer,uvGround);
-         diffuseColor.rgb=mix(diffuseColor.rgb,layer.rgb*layer.rgb,layer.a);
-       }`,
-        );
-    };
-  }
   draw(
     rig: Point & { yaw: number },
     tracks: Track[],

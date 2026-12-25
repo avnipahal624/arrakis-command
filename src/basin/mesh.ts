@@ -137,6 +137,29 @@ export class Shape {
     return g;
   }
 }
+// World-space static meshes span hundreds of metres. Bucket whole faces
+// together so a software camera can reject distant groups before projection.
+export function spatialBatches(shape: Shape, span: number) {
+  const batches = new Map<string, Shape>();
+  for (let i = 0; i < shape.p.length / 3; i += 4) {
+    const x = (shape.p[i * 3] + shape.p[i * 3 + 6]) * 0.5;
+    const z = (shape.p[i * 3 + 2] + shape.p[i * 3 + 8]) * 0.5;
+    const key = Math.floor(x / span) + "," + Math.floor(z / span);
+    let dest = batches.get(key);
+    if (!dest) {
+      dest = new Shape();
+      batches.set(key, dest);
+    }
+    const j = dest.p.length / 3;
+    for (let k = 3 * i; k < 3 * i + 12; k++) {
+      dest.p.push(shape.p[k]);
+      dest.c.push(shape.c[k]);
+    }
+    for (let k = 2 * i; k < 2 * i + 8; k++) dest.uv.push(shape.uv[k]);
+    dest.ix.push(j, j + 1, j + 2, j, j + 2, j + 3);
+  }
+  return batches.values();
+}
 const iron = 0x514945,
   stone = 0x928575,
   rust = 0xa26337,
@@ -360,9 +383,9 @@ export function castle() {
       }
     }
     for (let j = -3; j <= 12; j++) {
-      b(8 * s, 0.04, 5 * j, 0.13, 0.07, 3.6, 0xf9b55b, 0.88);
-      b(10.8 * s, 0.46, 5 * j, 0.32, 1.05, 0.32, iron);
-      b(10.8 * s, 1.03, 5 * j, 0.28, 0.29, 0.28, 0xffaf46, 1.48);
+      b(6.34 * s, 0.04, 5 * j, 0.13, 0.07, 3.6, 0xf9b55b, 0.88);
+      b(11.65 * s, 0.46, 5 * j, 0.32, 1.05, 0.32, iron);
+      b(11.65 * s, 1.03, 5 * j, 0.28, 0.29, 0.28, 0xffaf46, 1.48);
     }
     for (let i = 0; i < 12; i++) {
       const z = 19 + 2.3 * i;
