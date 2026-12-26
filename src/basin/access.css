@@ -1,0 +1,268 @@
+.wgwind.access {
+  background:
+    linear-gradient(
+      90deg,
+      #0c1013fc 0%,
+      #0d1014ed 25%,
+      #10151999 41%,
+      transparent 66%
+    ),
+    linear-gradient(
+      0deg,
+      #09080794,
+      transparent 25%,
+      transparent 75%,
+      #09080766
+    ),
+    url(/assets/basin/gate.webp) 64% center/cover;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: clamp(20px, 4vh, 50px) 6vw;
+  gap: 24px;
+  overflow: auto;
+  user-select: text;
+}
+.access header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.access .sigil {
+  font-size: 18px;
+  color: #ffebca;
+  letter-spacing: 0.24em;
+}
+.access header button,
+.wgwind .wing .pilotAccess {
+  background: #111316ad;
+  border: 1px solid #ffe2bb6b;
+  padding: 0 16px;
+  width: auto;
+  border-radius: 0;
+  min-height: 44px;
+}
+.wgwind .wing .pilotAccess {
+  margin-right: 8px;
+}
+.pilotAccess span {
+  max-width: 16ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--sand);
+}
+.access section {
+  align-self: center;
+  width: min(402px, 100%);
+  padding-bottom: 3vh;
+}
+.access h1 {
+  font:
+    500 clamp(34px, 3.6vw, 48px)/1.15 Barlow,
+    sans-serif;
+  letter-spacing: -0.03em;
+  margin: 9px 0 24px;
+}
+.access small {
+  font-size: 15px;
+}
+.accessTabs {
+  display: flex;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #f9ebd442;
+}
+.access .accessTabs button {
+  flex: 1;
+  justify-content: center;
+  color: #d3cbc1;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.access .accessTabs button[aria-pressed="true"] {
+  color: var(--sand);
+  border-bottom: 2px solid var(--sand);
+  background: none;
+}
+.access label {
+  display: block;
+  font-size: 17px;
+  margin: 12px 0 7px;
+}
+.accessInput {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  background: #0c1014ae;
+  border: 1px solid #ead4ad61;
+  color: #eed8b5;
+  padding: 0 12px;
+}
+.accessInput:focus-within {
+  border-color: var(--sand);
+}
+.accessInput svg {
+  width: 18px;
+  flex-shrink: 0;
+}
+.accessInput input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  font:
+    500 18px Barlow,
+    sans-serif;
+  color: white;
+  padding: 12px 0;
+  border-radius: 0;
+}
+.accessInput input::placeholder {
+  color: #b7b4af;
+}
+.access .accessInput button {
+  padding: 6px;
+  min-width: 38px;
+  justify-content: center;
+  margin-right: -6px;
+}
+.access form .wglaunch,
+.access .guestLink {
+  width: 100%;
+  font-size: 18px;
+}
+.access form .wglaunch {
+  margin-top: 22px;
+  justify-content: space-between;
+}
+.access .guestLink {
+  justify-content: center;
+  margin-top: 6px;
+}
+.access p {
+  font-size: 18px;
+  line-height: 1.38;
+}
+.access p[role] {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: #adf0d1;
+  margin-top: 12px;
+}
+.access p[role="alert"] {
+  color: #ffb69f;
+}
+.access .accessNote {
+  text-align: center;
+  color: #d4cec4;
+  margin-top: 12px;
+  font-size: 16px;
+}
+.accessLocation {
+  position: absolute;
+  right: 6vw;
+  bottom: 5vh;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 16px var(--label);
+  letter-spacing: 0.23em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 5px black;
+}
+.accessLocation svg {
+  width: 18px;
+  color: var(--sand);
+}
+.exitProfile .row {
+  margin-top: 28px;
+  justify-content: space-between;
+}
+@media (max-height: 760px) {
+  .wgwind.access {
+    padding-block: 16px;
+    gap: 14px;
+  }
+  .access section {
+    padding-bottom: 0;
+  }
+  .access h1 {
+    font-size: 38px;
+    margin: 4px 0 12px;
+  }
+  .accessTabs {
+    margin-bottom: 10px;
+  }
+  .access form .wglaunch {
+    margin-top: 16px;
+  }
+}
+@media (max-width: 890px) {
+  .wgwind.access {
+    background:
+      linear-gradient(90deg, #0d1014ef, #0d101496),
+      url(/assets/basin/gate.webp) 70% center/cover;
+  }
+  .accessLocation,
+  .pilotAccess span {
+    display: none;
+  }
+  .access section {
+    justify-self: center;
+  }
+  .access header button,
+  .wgwind .wing .pilotAccess,
+  .wgwind .wing .demo {
+    padding: 0 9px;
+    font-size: 15px;
+    white-space: nowrap;
+    margin-right: 0;
+  }
+  .access .sigil {
+    font-size: 15px;
+    gap: 10px;
+    letter-spacing: 0.16em;
+  }
+  .access .sigil i {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+  }
+}
+@media (max-width: 480px) {
+  .access header button svg {
+    display: none;
+  }
+  .access .accessTabs button {
+    font-size: 16px;
+    padding-inline: 4px;
+  }
+  .wgwind.access {
+    padding: 20px;
+  }
+  .access h1 {
+    font-size: 32px;
+  }
+}
+@media (max-height: 690px), (max-width: 760px) {
+  .wgwind.gate {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 78px 5vw 15px;
+    gap: 20px;
+  }
+  .gate .mast,
+  .gate footer {
+    position: static;
+    translate: none;
+  }
+  .gate .mast {
+    margin-block: auto;
+  }
+  .gate .topRight {
+    top: 12px;
+  }
+}

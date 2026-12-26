@@ -6,10 +6,18 @@ A 3D desert survival game for Track 2, Arrakis Pulse. Get 200 spice back to the 
 
 ## Choose a start
 
-- **Campaign** — Open the normal edition and choose **Start expedition**. The world map, garage and crew use a browser-local profile. Keep the same browser, device and site to retain progress.
+- **Campaign** — Log in, create a profile or choose **Continue as Guest**, then select **Start expedition**. The world map, garage and crew use a browser-local profile. Keep the same browser, device and site to retain progress.
 - **Judge demo** — Open the demo edition, choose **Demo mode** in the normal edition, or append `?demo=1` to the game URL. Direct launch skips the menu and briefing. You begin on foot at Windward Gate, 38 m from the starter Hauler, with 100 water and three harvesters. The demo gives no campaign rewards. Restart returns you to the same gate.
 
 See the [three-minute script](JUDGE-DEMO.md) and the [test results and limitations](VERIFICATION.md).
+
+## Commander profiles
+
+Use **Create profile** with a callsign and a unique password of at least ten characters. Each profile starts with a separate campaign. **Continue as Guest** keeps access to the original browser save. Guest progress remains shared on that browser.
+
+Choose **Log out** in the main menu and confirm to close the profile in this tab. During a run, pause and choose **Main menu** first. Reloading also ends the session. Other open tabs have independent sessions.
+
+Named saves are encrypted locally using Web Crypto. Callsigns are visible in browser storage. Profiles require browser storage and Web Crypto support. Progress does not sync across devices, browsers or different site addresses. Clearing site data removes your saves, and forgotten passwords cannot be recovered.
 
 ## First delivery
 

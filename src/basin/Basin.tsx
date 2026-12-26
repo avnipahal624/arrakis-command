@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
+  LogOut,
+  LogIn,
   Volume2,
   VolumeX,
   Pause,
@@ -28,10 +30,8 @@ import {
   level,
   mods,
   stats,
-  load,
   reward,
   award,
-  saveKey,
   resetProgress,
   upgrade,
   type Profile,
@@ -62,6 +62,9 @@ import "./hud.css";
 import "./expansion.css";
 import "./readability.css";
 import { Strategy, Report, Trace } from "./Strategy";
+
+import { Access, ExitProfile } from "./Access";
+import { guest, type Player } from "./profiles";
 
 type Prefs = { p: Profile; save: (partial: Partial<Profile>) => void };
 function Options({ p, save }: Prefs) {
@@ -158,7 +161,7 @@ function ResetSave({ p, save }: Prefs) {
       aria-label="Confirm progress reset"
     >
       <p role="alert">
-        Erase progress on this browser? This clears XP, credits, vehicles,
+        Erase this profile’s progress? This clears XP, credits, vehicles,
         upgrades and completed regions. Audio and display settings stay the
         same. This cannot be undone.
       </p>
@@ -294,18 +297,50 @@ function Hangar({ p, save }: Prefs) {
   );
 }
 export function Basin() {
-  const [p, set] = useState(load),
+  const [active, enter] = useState<{ player: Player; demo: boolean } | null>(
+    () =>
+      directDemo(
+        location.search,
+        document.documentElement.hasAttribute("data-demo"),
+      )
+        ? { player: guest(), demo: true }
+        : null,
+  );
+  const [signedOut, notice] = useState(false);
+  if (!active)
+    return (
+      <Access
+        signedOut={signedOut}
+        enter={(player, demo) => enter({ player, demo })}
+      />
+    );
+  return (
+    <Campaign
+      {...active}
+      exit={() => {
+        notice(!!active.player.name);
+        enter(null);
+      }}
+    />
+  );
+}
+
+function Campaign({
+  player,
+  demo,
+  exit,
+}: {
+  player: Player;
+  demo: boolean;
+  exit: () => void;
+}) {
+  const [p, set] = useState(player.profile),
+    [saving, pending] = useState(false),
     [page, nav] = useState(""),
     [part, step] = useState(0),
     [stored, ok] = useState(true);
-  const [run, start] = useState(() =>
-    directDemo(
-      location.search,
-      document.documentElement.hasAttribute("data-demo"),
-    )
-      ? expedition(p, true)
-      : null,
-  );
+  const [run, start] = useState(() => (demo ? expedition(p, true) : null));
+  const revision = useRef(0);
   const sound = useRef<ReturnType<typeof audio>>(null);
   function init() {
     if (!sound.current) {
@@ -346,12 +381,18 @@ export function Basin() {
       });
     sound.current?.mute(v.mute);
     if (v.mute || !v.voice) window.speechSynthesis?.cancel();
-    try {
-      localStorage.setItem(saveKey, JSON.stringify(v));
-      ok(true);
-    } catch {
-      ok(false);
+    const version = ++revision.current;
+    pending(true);
+    function finish(success: boolean) {
+      if (revision.current === version) {
+        ok(success);
+        pending(false);
+      }
     }
+    player.save(v).then(
+      () => finish(true),
+      () => finish(false),
+    );
   }
   function launch(demo = false, guided = false) {
     nav("");
@@ -380,6 +421,15 @@ export function Basin() {
         save={save}
         bus={sound}
         speaker={speaker}
+      />
+    );
+  if (page === "logout" && player.name)
+    return (
+      <ExitProfile
+        name={player.name}
+        stored={stored}
+        cancel={() => nav("")}
+        leave={exit}
       />
     );
   const guidedButton = (
@@ -444,6 +494,23 @@ export function Basin() {
         </nav>
       </div>
       <div className="wing topRight" inert={!!page} aria-hidden={!!page}>
+        <button
+          className="pilotAccess"
+          disabled={saving}
+          onClick={() => (player.name ? nav("logout") : exit())}
+        >
+          {player.name ? (
+            <>
+              <LogOut />
+              <span>{player.name} · </span>Log out
+            </>
+          ) : (
+            <>
+              <LogIn />
+              Log in
+            </>
+          )}
+        </button>
         <button className="demo" onClick={() => launch(true)}>
           Demo mode
         </button>
@@ -541,7 +608,7 @@ export function Basin() {
                     <Options p={p} save={save} />
                     <p>
                       {stored
-                        ? "Progress saves in this browser on this device."
+                        ? "Progress saves to this profile in this browser."
                         : "Storage blocked. Progress lasts until you close the game."}
                     </p>
                     <button
