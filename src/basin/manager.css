@@ -1,0 +1,389 @@
+.wgwind.manager {
+  --line: #f2d7af40;
+  background:
+    linear-gradient(90deg, #121518e8, #111719bb),
+    url(/assets/basin/runner.webp) center/cover;
+  overflow: auto;
+  padding: clamp(20px, 5vh, 62px) 6vw;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(20px, 4vh, 56px);
+}
+.manager header,
+.accountBody {
+  width: min(1120px, 100%);
+  margin-inline: auto;
+}
+.manager header,
+.rankLine,
+.managerActions,
+.logFilters,
+.manager nav,
+.manager fieldset div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.manager .sigil {
+  font-size: 18px;
+}
+.accountBody {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  background: #111619eb;
+  border: 1px solid var(--line);
+  box-shadow: 0 26px 80px #0004;
+  margin-block: auto;
+}
+.accountBody aside,
+.accountBody section {
+  padding: clamp(20px, 3vw, 44px);
+  min-width: 0;
+}
+.accountBody aside {
+  border-right: 1px solid var(--line);
+  background: linear-gradient(155deg, #bc875425, transparent 58%), #10141777;
+}
+.insignia {
+  display: grid;
+  place-items: center;
+  width: 85px;
+  height: 85px;
+  background: repeating-conic-gradient(
+    #edbd7826 0deg 1deg,
+    transparent 1deg 12deg
+  );
+  border-radius: 50%;
+  border: 1px solid #deb57488;
+  margin: 0 0 20px 2px;
+  outline: 1px solid #deb57438;
+  outline-offset: 5px;
+}
+.insignia svg {
+  width: 60px;
+  height: 60px;
+  padding: 10px;
+  background: #262422;
+  border-radius: 50%;
+  color: var(--sand);
+  stroke-width: 1.25;
+}
+.accountBody h1 {
+  font:
+    500 clamp(25px, 2.5vw, 38px)/1.12 Barlow,
+    sans-serif;
+  overflow-wrap: anywhere;
+  margin: 0 0 6px;
+}
+.accountBody small {
+  font-size: 16px;
+  letter-spacing: 0.12em;
+  overflow-wrap: anywhere;
+}
+.rankLine {
+  margin-top: 28px;
+  font-size: 20px;
+}
+.rankLine span {
+  color: var(--sand);
+}
+.manager progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  accent-color: var(--sand);
+  margin: 10px 0;
+}
+.manager p {
+  font-size: 17px;
+  line-height: 1.4;
+  color: #d5d3ce;
+}
+.manager ul,
+.manager ol {
+  list-style: none;
+  padding: 0;
+  margin: 20px 0;
+}
+.manager ul {
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+}
+.manager ul li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 18px;
+}
+.manager ul svg,
+.eventLine svg {
+  color: var(--sand);
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.manager aside button {
+  padding: 6px 0;
+  letter-spacing: 0.08em;
+  color: var(--sand);
+}
+.manager nav {
+  justify-content: start;
+  border-bottom: 1px solid var(--line);
+  gap: 0;
+  margin-bottom: 26px;
+}
+.manager nav button {
+  flex: 1;
+  justify-content: center;
+  letter-spacing: 0.07em;
+  font-size: 18px;
+  white-space: nowrap;
+}
+.manager nav button[aria-pressed="true"] {
+  border-bottom-color: var(--sand);
+}
+.manager h2 {
+  font:
+    500 30px Barlow,
+    sans-serif;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.manager label,
+.manager legend {
+  display: block;
+  font-size: 18px;
+  margin: 18px 0 8px;
+}
+.manager input {
+  display: block;
+  margin-top: 8px;
+  width: 100%;
+  height: 46px;
+  border: 1px solid #e5c99f70;
+  background: #080d10aa;
+  padding: 8px 14px;
+  color: #fff;
+  font:
+    500 18px Barlow,
+    sans-serif;
+}
+.manager input::placeholder {
+  color: #b6b5af;
+}
+.manager fieldset {
+  margin: 24px 0 0;
+  padding: 0;
+  min-width: 0;
+  border: none;
+}
+.manager fieldset button {
+  border: 1px solid var(--line);
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  letter-spacing: 0.07em;
+  padding: 15px 4px;
+}
+.manager fieldset button[aria-pressed="true"],
+.logFilters button[aria-pressed="true"] {
+  border-color: var(--sand);
+}
+.manager fieldset button svg {
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.5;
+}
+.managerActions {
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+.manager .erase,
+.manager .erase:hover {
+  background: #ffbd9f;
+  color: #240e0e;
+}
+.manager p[role] {
+  margin-block: 14px;
+}
+.manager p[role="status"] {
+  color: #a5e6cb;
+}
+.manager p[role="alert"],
+.eventLine svg.failed {
+  color: #ffb69f;
+}
+.logFilters {
+  justify-content: flex-start;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.logBook ol {
+  max-height: clamp(225px, 39vh, 470px);
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.logBook li + li {
+  border-top: 1px solid #fff1;
+}
+.eventLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 4px;
+  font-size: 18px;
+}
+.eventLine b {
+  font-weight: 500;
+}
+.eventLine time {
+  font-size: 16px;
+  margin-left: auto;
+  color: #d4ccc1;
+}
+summary.eventLine {
+  cursor: pointer;
+  list-style: none;
+}
+summary.eventLine:focus-visible {
+  outline: 2px solid #a1fbf7;
+  outline-offset: -2px;
+}
+.logBook details[open] svg:last-child {
+  transform: rotate(180deg);
+}
+.logBook .outcome,
+.emptyLog {
+  font-size: 17px;
+  line-height: 1.5;
+  background: #ffffff08;
+  padding: 14px 18px;
+  margin-bottom: 8px;
+}
+.emptyLog {
+  margin-top: 22px;
+}
+.gate footer {
+  overflow-wrap: anywhere;
+  max-width: 89%;
+}
+@media (max-width: 1000px) {
+  .wgwind.manager {
+    padding: 18px 3vw;
+  }
+  .manager nav button {
+    padding-inline: 6px;
+    font-size: 16px;
+  }
+  .manager nav button svg {
+    display: none;
+  }
+  .eventLine {
+    flex-wrap: wrap;
+  }
+  .eventLine time {
+    width: 100%;
+    order: 4;
+    padding-left: 30px;
+  }
+  .eventLine svg:last-child {
+    margin-left: auto;
+  }
+}
+@media (max-width: 760px) {
+  .accountBody {
+    grid-template-columns: 1fr;
+  }
+  .manager aside {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .manager aside .insignia {
+    float: left;
+    margin-right: 20px;
+    width: 56px;
+    height: 56px;
+  }
+  .manager aside .insignia svg {
+    width: 42px;
+    height: 42px;
+    padding: 6px;
+  }
+  .manager .sigil {
+    font-size: 16px;
+  }
+  .manager header button {
+    white-space: nowrap;
+    padding: 3px;
+  }
+  .manager ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-block: 7px;
+    margin: 12px 0 4px;
+  }
+  .manager ul li {
+    font-size: 16px;
+    gap: 5px;
+  }
+  .manager nav {
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .accountBody section {
+    padding: 16px;
+  }
+  .manager fieldset div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .manager fieldset button {
+    flex-direction: row;
+    justify-content: center;
+  }
+  .manager fieldset button svg {
+    width: 22px;
+    height: 22px;
+  }
+  .logFilters button {
+    padding-inline: 6px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 560px) {
+  .gate .wing.topRight {
+    left: 3%;
+    right: 3%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .gate .wing.topRight button {
+    letter-spacing: 0.04em;
+    font-size: 14px;
+    padding-inline: 6px;
+  }
+  .gate .wing.topRight button svg {
+    width: 16px;
+  }
+  .gate .wing .loginSwitch svg {
+    display: none;
+  }
+  .gate .wing .profileButton {
+    margin-right: auto;
+  }
+}
+@media (max-width: 365px) {
+  .gate .wing .profileButton svg {
+    display: none;
+  }
+  .gate .wing.topRight button {
+    padding-inline: 3px;
+  }
+  .wgwind.gate {
+    padding-top: 106px;
+  }
+}

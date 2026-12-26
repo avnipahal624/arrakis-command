@@ -31,7 +31,6 @@ import {
   mods,
   stats,
   reward,
-  award,
   resetProgress,
   upgrade,
   type Profile,
@@ -65,6 +64,8 @@ import { Strategy, Report, Trace } from "./Strategy";
 
 import { Access, ExitProfile } from "./Access";
 import { guest, type Player } from "./profiles";
+import { Manager, Badge } from "./Manager";
+import { accountEvent, finishCampaign } from "./activity";
 
 type Prefs = { p: Profile; save: (partial: Partial<Profile>) => void };
 function Options({ p, save }: Prefs) {
@@ -162,8 +163,8 @@ function ResetSave({ p, save }: Prefs) {
     >
       <p role="alert">
         Erase this profile’s progress? This clears XP, credits, vehicles,
-        upgrades and completed regions. Audio and display settings stay the
-        same. This cannot be undone.
+        upgrades and completed regions. Your identity, log and preferences stay
+        the same. This cannot be undone.
       </p>
       <div className="row">
         <button autoFocus onClick={() => ask(false)}>
@@ -172,7 +173,7 @@ function ResetSave({ p, save }: Prefs) {
         <button
           className="destructive"
           onClick={() => {
-            save(resetProgress(p));
+            save(accountEvent({ ...p, ...resetProgress(p) }, "Campaign reset"));
             ask(false);
           }}
         >
@@ -307,18 +308,21 @@ export function Basin() {
         : null,
   );
   const [signedOut, notice] = useState(false);
+  const [deleted, removed] = useState(false);
   if (!active)
     return (
       <Access
         signedOut={signedOut}
+        deleted={deleted}
         enter={(player, demo) => enter({ player, demo })}
       />
     );
   return (
     <Campaign
       {...active}
-      exit={() => {
-        notice(!!active.player.name);
+      exit={(wasDeleted = false) => {
+        removed(wasDeleted);
+        notice(!wasDeleted && !!active.player.name);
         enter(null);
       }}
     />
@@ -332,7 +336,7 @@ function Campaign({
 }: {
   player: Player;
   demo: boolean;
-  exit: () => void;
+  exit: (wasDeleted?: boolean) => void;
 }) {
   const [p, set] = useState(player.profile),
     [saving, pending] = useState(false),
@@ -423,13 +427,38 @@ function Campaign({
         speaker={speaker}
       />
     );
+  if (page === "manager")
+    return (
+      <Manager
+        player={player}
+        p={p}
+        stored={stored}
+        update={(next) => {
+          set(next);
+          ok(true);
+        }}
+        back={() => nav("")}
+        switchPlayer={() => (player.name ? nav("logout") : exit())}
+        deleted={() => exit(true)}
+      />
+    );
   if (page === "logout" && player.name)
     return (
       <ExitProfile
         name={player.name}
         stored={stored}
         cancel={() => nav("")}
-        leave={exit}
+        leave={async () => {
+          if (stored) {
+            try {
+              await player.save(accountEvent(p, "Logged out"));
+            } catch {
+              ok(false);
+              return;
+            }
+          }
+          exit();
+        }}
       />
     );
   const guidedButton = (
@@ -495,14 +524,22 @@ function Campaign({
       </div>
       <div className="wing topRight" inert={!!page} aria-hidden={!!page}>
         <button
-          className="pilotAccess"
+          className="pilotAccess profileButton"
+          disabled={saving}
+          onClick={() => nav("manager")}
+        >
+          <Badge p={p} />
+          Profile &amp; log
+        </button>
+        <button
+          className="pilotAccess loginSwitch"
           disabled={saving}
           onClick={() => (player.name ? nav("logout") : exit())}
         >
           {player.name ? (
             <>
               <LogOut />
-              <span>{player.name} · </span>Log out
+              Log out
             </>
           ) : (
             <>
@@ -517,8 +554,9 @@ function Campaign({
         {speaker}
       </div>
       <footer>
-        {regions[p.area][0]} <i /> Level {level(p)} · {p.xp} XP · {p.credits} CR{" "}
-        <i /> {rigs[p.rig].name} · {crew[p.crew][0]}{" "}
+        {p.displayName || player.name || "Guest"} <i /> {regions[p.area][0]}{" "}
+        <i /> Level {level(p)} · {p.xp} XP · {p.credits} CR <i />{" "}
+        {rigs[p.rig].name} · {crew[p.crew][0]}{" "}
         {stored ? "" : " · Save unavailable"}
       </footer>
       {page && (
@@ -609,7 +647,7 @@ function Campaign({
                     <p>
                       {stored
                         ? "Progress saves to this profile in this browser."
-                        : "Storage blocked. Progress lasts until you close the game."}
+                        : "Save unavailable. Check storage or log in again."}
                     </p>
                     <button
                       onClick={() => {
@@ -921,7 +959,7 @@ function Expedition({
   useEffect(() => {
     if (end && !paid.current && !demo) {
       paid.current = true;
-      save(award(p, earned, win));
+      save(finishCampaign(p, s));
     }
   }, [end]);
   const ledger = s.ledger;

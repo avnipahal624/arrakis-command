@@ -1,3 +1,4 @@
+import type { PlayerInfo } from "./activity";
 export const regions = [
   ["Windward Gate", "Learn the gates, drill and weighbridge.", 1, "#ffc584"],
   ["Ember Flats", "Hot sand wakes worms 40% sooner.", 2, "#ff9148"],
@@ -156,7 +157,7 @@ export const defaults = () => ({
   reduce: false,
   intro: false,
 });
-export type Profile = ReturnType<typeof defaults>;
+export type Profile = ReturnType<typeof defaults> & PlayerInfo;
 export const level = (p: Profile) => 1 + Math.floor(p.xp / 150);
 export const saveKey = "pulse.expedition.1";
 export function load() {

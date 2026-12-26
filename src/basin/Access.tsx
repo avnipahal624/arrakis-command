@@ -10,21 +10,24 @@ import {
   Play,
   UserRound,
 } from "lucide-react";
-import { guest, openProfile, type Player } from "./profiles";
+import { guest, enterProfile, savedCallsigns, type Player } from "./profiles";
 import "./access.css";
 
 export function Access({
   enter,
   signedOut = false,
+  deleted = false,
 }: {
   enter: (player: Player, demo: boolean) => void;
   signedOut?: boolean;
+  deleted?: boolean;
 }) {
   const [create, change] = useState(false);
   const [busy, wait] = useState(false);
   const [visible, reveal] = useState(false);
   const [error, showError] = useState("");
-  const [notice, showNotice] = useState(signedOut);
+  const [notice, showNotice] = useState(signedOut || deleted);
+  const [locals] = useState(savedCallsigns);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -38,7 +41,7 @@ export function Access({
     }
     wait(true);
     try {
-      const account = await openProfile(
+      const account = await enterProfile(
         String(form.get("callsign")),
         password,
         create,
@@ -88,7 +91,9 @@ export function Access({
         {notice && (
           <p role="status">
             <CheckCircle2 />
-            Logged out of this tab.
+            {deleted
+              ? "Profile deleted from this browser."
+              : "Logged out of this tab."}
           </p>
         )}
         <form key={String(create)} onSubmit={submit}>
@@ -98,6 +103,7 @@ export function Access({
             <input
               id="pilot"
               name="callsign"
+              list={!create && locals.length ? "callsigns" : undefined}
               autoComplete="username"
               autoCapitalize="off"
               spellCheck={false}
@@ -108,6 +114,13 @@ export function Access({
               disabled={busy}
             />
           </div>
+          {!create && (
+            <datalist id="callsigns">
+              {locals.map((id) => (
+                <option key={id} value={id} />
+              ))}
+            </datalist>
+          )}
           <label htmlFor="pass">Password</label>
           <div className="accessInput">
             <LockKeyhole />
@@ -186,8 +199,9 @@ export function ExitProfile({
   name: string;
   stored: boolean;
   cancel: () => void;
-  leave: () => void;
+  leave: () => void | Promise<void>;
 }) {
+  const [busy, wait] = useState(false);
   return (
     <main
       className="wgwind access"
@@ -212,10 +226,21 @@ export function ExitProfile({
           </p>
         )}
         <div className="row">
-          <button autoFocus onClick={cancel}>
+          <button autoFocus disabled={busy} onClick={cancel}>
             Cancel
           </button>
-          <button className="wglaunch" onClick={leave}>
+          <button
+            className="wglaunch"
+            disabled={busy}
+            onClick={async () => {
+              wait(true);
+              try {
+                await leave();
+              } finally {
+                wait(false);
+              }
+            }}
+          >
             <LogOut />
             Log out
           </button>

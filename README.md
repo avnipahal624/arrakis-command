@@ -19,6 +19,14 @@ Choose **Log out** in the main menu and confirm to close the profile in this tab
 
 Named saves are encrypted locally using Web Crypto. Callsigns are visible in browser storage. Profiles require browser storage and Web Crypto support. Progress does not sync across devices, browsers or different site addresses. Clearing site data removes your saves, and forgotten passwords cannot be recovered.
 
+### Profile & log
+
+From the main menu, open **Profile & log**. Change the display name or insignia and choose **Save profile**. Your login callsign stays the same. **Switch profile** signs you out after confirmation. Select another saved callsign in the login form or create a new profile.
+
+**Activity log** shows the last 60 events for this profile, newest first. Filter by account changes or completed expeditions and expand a mission to review results, rewards and forecast performance. It starts recording with this update. Demos and abandoned runs are excluded. Only explicit logouts are recorded. JSON exports contain the filtered events in plain text. The in-game transaction ledger is separate.
+
+Named profiles have a **Security** tab. Password changes require the current password. Deleting a profile requires its callsign and password and permanently removes its local save and history. **Reset progress** keeps the profile and log. Guest identity and activity are shared on this browser.
+
 ## First delivery
 
 1. Click **Walk to rig** or press **G**. Press **E** to board. This starts the mission clock.
