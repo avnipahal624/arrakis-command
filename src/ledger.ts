@@ -101,6 +101,7 @@ export function inspect(entries: Entry[]) {
   let total = 0,
     banked = 0,
     previous = genesis;
+  let trusted: Meta = null;
   const rows = entries.map((e, i) => {
     const computed = digest(e),
       m = e.meta;
@@ -123,6 +124,38 @@ export function inspect(entries: Entry[]) {
         reason = "Impossible water debit";
       else if (e.kind === "Delivery" && m.delivered <= banked)
         reason = "Repeated deposit";
+      // A valid digest alone does not prove that a transaction is possible.
+      // Only compare adjacent trusted snapshots to avoid cascading accusations.
+      if (!reason && trusted) {
+        if (m.water > trusted.water)
+          reason = "Water increased without a refill";
+        else if (m.delivered !== trusted.delivered && e.kind !== "Delivery")
+          reason = "Deposit outside the weighbridge";
+        else if (
+          e.kind === "Delivery" &&
+          (m.cargo !== 0 || m.delivered - trusted.delivered !== trusted.cargo)
+        )
+          reason = "Deposit disagrees with prior hold";
+        else if (
+          e.kind === "Extract" &&
+          (m.cargo <= trusted.cargo ||
+            m.cargo - trusted.cargo !==
+              Number(e.message.match(/^\+(\d+)/)?.[1]))
+        )
+          reason = "Extraction disagrees with hold change";
+        else if (
+          e.kind === "Loss" &&
+          (m.cargo !== 0 || m.fleet !== trusted.fleet - 1)
+        )
+          reason = "Inconsistent harvester loss";
+        else if (
+          !["Delivery", "Loss", "Extract"].includes(e.kind) &&
+          m.cargo !== trusted.cargo
+        )
+          reason = "Cargo changed outside a transfer";
+        else if (e.kind !== "Loss" && m.fleet !== trusted.fleet)
+          reason = "Unexpected fleet change";
+      }
       if (!reason && computed === e.hash) banked = m.delivered;
     }
     const valid =
@@ -137,6 +170,7 @@ export function inspect(entries: Entry[]) {
           : e.previous !== previous
             ? "Broken hash link"
             : "Entry out of order";
+    trusted = valid ? m : null;
     previous = e.hash;
     return { e, computed, reason, valid };
   });

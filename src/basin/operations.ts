@@ -127,6 +127,7 @@ export function commands(s: Run3D) {
 
 export function navigation(s: Run3D, idx: number, policy: Run3D["policy"]) {
   if (s.mining) s.use();
+  s.cancelOrders();
   s.choose(idx);
   s.policy = policy;
   s.open("play");

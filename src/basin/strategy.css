@@ -1,0 +1,319 @@
+.wgwind .veil:is(.wgstrategy, .wgreport) {
+  padding: 2.5vh 4vw;
+  background:
+    radial-gradient(ellipse at 83% 2%, #283d41a8, transparent 58%),
+    linear-gradient(114deg, #10181bf9, #111518f5);
+  touch-action: pan-y;
+}
+.wgwind .veil:is(.wgstrategy, .wgreport) section {
+  width: min(1150px, 100%);
+  min-width: 0;
+}
+.wgwind .dispatch {
+  display: grid;
+  gap: clamp(12px, 2.4vh, 26px);
+  min-width: 0;
+  font: 600 19px/1.23 var(--label);
+  color: #ebece6;
+}
+.wgwind
+  .dispatch
+  :is(
+    header,
+    h3,
+    .missionTotals,
+    .missionTotals span,
+    .missionFilters,
+    .planActions,
+    .planActions strong,
+    label,
+    .signalKey,
+    .axis,
+    .priorities strong,
+    .ledgerTotals > div
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wgwind .dispatch :is(header, h3, .missionFilters, .signalKey, .axis) {
+  justify-content: space-between;
+}
+.wgwind .dispatch h2 {
+  margin: 6px 0 0;
+  font-size: clamp(30px, 4.8vh, 48px);
+}
+.wgwind .dispatch small {
+  font-size: 16px;
+  letter-spacing: 0.18em;
+  color: var(--sand);
+}
+.wgwind .missionTotals {
+  gap: 24px;
+  color: #ffdcaa;
+  font-size: 21px;
+}
+.wgwind .missionTotals span:first-child {
+  color: #a9e8fa;
+}
+.wgwind .missionFilters {
+  border-block: 1px solid #d9e8e23b;
+  padding: 9px 0;
+  flex-wrap: wrap;
+  color: #ccdadc;
+}
+.wgwind .missionFilters select {
+  background: #162329;
+  color: #ffdea9;
+  border: 1px solid #bb966b;
+  padding: 6px 11px;
+  font: inherit;
+}
+.wgwind .missionFilters input {
+  accent-color: #90dfdf;
+  width: min(18vw, 212px);
+  cursor: pointer;
+}
+.wgwind .dispatch :is(select, .reportLog):focus-visible {
+  outline: 3px solid #9af9f5;
+  outline-offset: 3px;
+}
+.wgwind .missionFilters output {
+  min-width: 78px;
+  color: #aeedfc;
+}
+.priorities,
+.missionBody {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wgwind .veil .dispatch button,
+.wgwind .veil button.openPlanner {
+  font: 600 18px/1.15 var(--label);
+  letter-spacing: 0.04em;
+}
+.wgwind .veil button.openPlanner {
+  color: #a8f1ec;
+  border-color: #567778;
+}
+.wgwind .veil .dispatch :is(.priorities, .itinerary) button {
+  text-transform: none;
+  letter-spacing: 0;
+  width: 100%;
+  padding: 11px 16px;
+  border: 1px solid #91a9ab59;
+  color: #d7e0de;
+  background: #0b171b78;
+}
+.wgwind
+  .veil
+  .dispatch
+  :is(.priorities, .itinerary)
+  button:is([aria-pressed="true"], :hover) {
+  background: linear-gradient(105deg, #503d28a8, #3b312455);
+  border-color: #eac180;
+  color: #ffdfad;
+}
+.wgwind .dispatch .priorities button {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+}
+.wgwind .veil .dispatch button span {
+  font-size: 18px;
+}
+.wgwind .dispatch .priorities strong {
+  font-size: 21px;
+}
+.wgwind .dispatch :is(.priorities, .missionTotals, .planActions) svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+.wgwind .missionBody {
+  grid-template-columns: minmax(0, 0.89fr) minmax(0, 1.12fr);
+  gap: clamp(18px, 2.4vw, 36px);
+}
+.wgwind .dispatch h3 {
+  font:
+    500 21px/1.12 Barlow,
+    sans-serif;
+  color: #ffdfac;
+  margin: 0 0 10px;
+}
+.wgwind .dispatch h3 span {
+  font: 600 18px/1.1 var(--label);
+  color: #c5d4d6;
+}
+.wgwind .dispatch .itinerary button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  text-align: left;
+  gap: 13px;
+}
+.wgwind .itinerary button + button {
+  margin-top: 6px;
+}
+.wgwind .itinerary button b {
+  font-size: 25px;
+  border-right: 1px solid #ebd8a555;
+  padding-right: 13px;
+}
+.wgwind .itinerary button span:last-child {
+  text-align: right;
+}
+.wgwind .dispatch .signalKey {
+  font-size: 18px;
+  color: #aff2ea;
+}
+.wgwind .plot {
+  background: #10191c;
+  margin: 6px 0 4px;
+  overflow: hidden;
+}
+.wgwind .plot svg {
+  display: block;
+  width: 100%;
+  height: clamp(94px, 15vh, 156px);
+}
+.wgwind .dispatch .axis {
+  font-size: 16px;
+  color: #b5c3c6;
+}
+.wgwind .axis i,
+.wgwind .axis em {
+  font-style: normal;
+  color: #ffce86;
+}
+.wgwind .axis em {
+  color: #ffac92;
+}
+.wgwind .legInfo {
+  font-size: 18px;
+  margin-top: 8px;
+  color: #ffe4ba;
+}
+.wgwind .dispatch .planNote {
+  color: #bccbce;
+  font:
+    500 16px/1.3 Barlow,
+    sans-serif;
+}
+.wgwind .dispatch .planActions {
+  border-top: 1px solid #efd19652;
+  padding-top: 14px;
+  flex-wrap: wrap;
+}
+.wgwind .dispatch .planActions > :first-child {
+  margin-right: auto;
+  color: #adeadc;
+}
+.wgwind .dispatch .planBlocked,
+.wgwind .planActions strong:has(.lucide-triangle-alert) {
+  color: #ffae82;
+}
+.wgwind .ledgerTotals > div {
+  margin: 8px 0;
+}
+.wgwind .ledgerTotals > div span {
+  min-width: 67px;
+}
+.wgwind .ledgerTotals progress {
+  accent-color: #99d9e9;
+  flex: 1;
+}
+.wgwind .ledgerTotals h3:nth-of-type(2) {
+  margin-top: 20px;
+}
+.wgwind .reportLog {
+  border-top: 1px solid #ffffff30;
+  max-height: 30vh;
+  overflow: auto;
+}
+.wgwind .reportLog h3 {
+  margin: 10px 0 6px;
+}
+.wgwind .reportLog > div {
+  padding: 3px 0;
+  color: #cfdcdd;
+}
+.wgwind .supply button {
+  font: 600 17px/1.15 var(--label);
+  padding: 4px 0 0;
+  min-height: 24px;
+  letter-spacing: 0.06em;
+  color: var(--sand);
+  pointer-events: auto;
+}
+.wgwind .supply:has(button) + .pulseReadout {
+  top: calc(4% + 224px);
+}
+.wgwind .supply .waterLine {
+  max-width: 260px;
+}
+.wgwind .veil:is(.wgwon, .wglost) .row button {
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  padding: 10px 12px;
+}
+.wgwind .veil.wgsensor section {
+  width: min(620px, 100%);
+  font-size: 18px;
+}
+.wgwind .veil.wgsensor button {
+  font-size: 18px;
+}
+.wgwind .sensorPlot {
+  padding: 15px 18px;
+  background: #131d22f5;
+  border-top: 1px solid #f9c890;
+}
+@media (max-height: 780px) {
+  .wgwind .dispatch {
+    gap: 12px;
+  }
+  .wgwind .veil .dispatch :is(.itinerary, .priorities) button {
+    padding: 8px 12px;
+  }
+  .wgwind .dispatch .planActions {
+    padding-top: 10px;
+  }
+  .wgwind .dispatch h2 {
+    font-size: 32px;
+  }
+  .wgwind .veil:is(.wgwon, .wglost) section {
+    gap: 8px;
+  }
+}
+@media (max-width: 950px) {
+  .wgwind .dispatch header,
+  .wgwind .dispatch .missionTotals {
+    flex-wrap: wrap;
+  }
+  .wgwind .dispatch .missionBody,
+  .wgwind .dispatch .priorities {
+    grid-template-columns: 1fr;
+  }
+  .wgwind .dispatch .missionTotals {
+    font-size: 18px;
+    gap: 10px;
+  }
+  .wgwind .dispatch .missionFilters label {
+    flex-wrap: wrap;
+  }
+  .wgwind .veil:is(.wgstrategy, .wgreport) {
+    align-items: start;
+  }
+  .wgwind .dispatch .itinerary button {
+    gap: 8px;
+  }
+  .wgwind .supply:has(button) + .pulseReadout {
+    top: calc(4% + 255px);
+  }
+}
+@media (max-width: 650px) {
+  .wgwind .supply:has(button) + .pulseReadout {
+    top: auto;
+  }
+}

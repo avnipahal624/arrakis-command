@@ -61,6 +61,7 @@ import {
 import "./hud.css";
 import "./expansion.css";
 import "./readability.css";
+import { Strategy, Report, Trace } from "./Strategy";
 
 type Prefs = { p: Profile; save: (partial: Partial<Profile>) => void };
 function Options({ p, save }: Prefs) {
@@ -606,7 +607,8 @@ function Expedition({
   function close() {
     if (s.panel === "log") s.open(logOrigin.current);
     else if (s.panel === "help" || s.panel === "settings") s.open("pause");
-    else if (s.panel === "replay") s.open(s.bank >= 200 ? "won" : "lost");
+    else if (s.panel === "replay" || s.panel === "report")
+      s.open(s.bank >= 200 ? "won" : "lost");
     else if (!["audit", "sensor", "won", "lost"].includes(s.panel))
       s.open(s.panel === "play" ? "pause" : "play");
   }
@@ -617,6 +619,14 @@ function Expedition({
     }
     if (k === "m" && s.panel === "map") {
       s.open("play");
+      return;
+    }
+    if (
+      s.riding &&
+      k === "b" &&
+      ["play", "map", "strategy"].includes(s.panel)
+    ) {
+      s.open(s.panel === "strategy" ? "play" : "strategy");
       return;
     }
     if (s.panel !== "play") return;
@@ -710,7 +720,8 @@ function Expedition({
         s.panel !== "play" &&
         ev.type === "keydown" &&
         k !== "escape" &&
-        k !== "m"
+        k !== "m" &&
+        k !== "b"
       )
         return;
       if (
@@ -853,6 +864,7 @@ function Expedition({
   );
   const status = cargoStatus(s.cargo, s.cap);
   const bpm = warningRate(s);
+  const driveForecast = s.driveForecast;
   const forecast = s.predict(),
     d = s.destination,
     away = Math.round(dist(s, d)),
@@ -869,27 +881,29 @@ function Expedition({
             ? "Steer to take control"
             : s.action === "Unload spice"
               ? "Press E to deliver your cargo"
-              : s.action === "Mine spice"
+              : s.action === "Mine spice" && s.selected >= 0
                 ? "Press E to start drilling"
-                : s.riding && s.cargo === s.cap
-                  ? "Hold full · Press R to return"
-                  : !s.started
-                    ? "Walk through the gate with WASD or press G. Drag to look around."
-                    : s.time > 270
-                      ? s.auto
-                        ? "X scans the sand · Watch the red areas on radar"
-                        : "Press M to compare routes or G to follow your target"
-                      : s.auto
-                        ? "Steer to take control"
-                        : s.riding
-                          ? "WASD to drive · Space to brake"
-                          : "WASD to walk · Drag to look";
+                : s.riding && s.selected < 0 && s.cargo > 0 && !s.auto
+                  ? "Press R to bring the load home"
+                  : s.riding && s.cargo === s.cap
+                    ? "Hold full · Press R to return"
+                    : !s.started
+                      ? "Walk through the gate with WASD or press G. Drag to look around."
+                      : s.time > 270
+                        ? s.auto
+                          ? "X scans the sand · Watch the red areas on radar"
+                          : "Press M to compare routes or G to follow your target"
+                        : s.auto
+                          ? "Steer to take control"
+                          : s.riding
+                            ? "WASD to drive · Space to brake"
+                            : "WASD to walk · Drag to look";
   const target =
     s.action === "Board harvester"
       ? "Board " + s.callsign
       : s.mining
         ? "Drilling · " + s.fields[s.field].name
-        : s.action === "Mine spice" && !s.auto
+        : s.action === "Mine spice" && !s.auto && s.selected >= 0
           ? "Extract spice"
           : d.name + " · " + away + " m";
   return (
@@ -1029,7 +1043,28 @@ function Expedition({
           </div>
           {s.riding && (
             <aside className="supply">
-              <WaterLine s={s} />
+              {s.orders && s.leg ? (
+                <div className="waterLine">
+                  <strong>
+                    {s.leg.field < 0
+                      ? "Return to depot"
+                      : s.fields[s.leg.field].name +
+                        " · " +
+                        s.leg.cargo +
+                        " spice"}
+                  </strong>
+                  <span>
+                    {s.leg.field >= 0 &&
+                      (s.leg.quiet ? "Quiet" : "Standard") + " drill · "}
+                    {s.orders.reserve} reserve
+                  </span>
+                </div>
+              ) : (
+                <WaterLine s={s} />
+              )}
+              <button onClick={() => act("b")} aria-keyshortcuts="b">
+                B · {s.orders ? "Review plan" : "Plan mission"} <ArrowRight />
+              </button>
             </aside>
           )}
           {bpm > 0 && (
@@ -1074,7 +1109,18 @@ function Expedition({
                     ? "Contact · Fire now"
                     : "Contact in " + s.eta.toFixed(1) + " s · Hold F to fire"}
             </div>
-          ) : forecast && s.riding && s.cargo < s.cap ? (
+          ) : driveForecast && s.pending && s.rollingWarning ? (
+            <div className="notice" role="alert">
+              Rising tremors · {driveForecast.earliest.toFixed(1)}–
+              {driveForecast.latest.toFixed(1)} s if you keep driving
+              <br />
+              Brake to cool · {confidenceText(driveForecast.agreement)}{" "}
+              confidence
+              {!hasPlanned.current && (
+                <span className="forecastNote">{confidenceNote}</span>
+              )}
+            </div>
+          ) : forecast && s.riding && s.cargo < s.cap && s.selected >= 0 ? (
             <div className="notice">
               Rule-based · If drilling, worm in ~{forecast.steps} dig
               {forecast.steps === 1 ? "" : "s"} · {forecast.seconds.toFixed(1)}{" "}
@@ -1104,7 +1150,7 @@ function Expedition({
                         ? "Leaving the depot"
                         : manual
                           ? "WASD or arrows to drive · Space to brake"
-                          : "M to plan · G to follow a route"
+                          : "B for mission plan · M for routes · G to drive"
                       : budget.actions <= 0
                         ? "Return immediately"
                         : "Start back by action " +
@@ -1190,10 +1236,34 @@ function Expedition({
                 />
               </>
             )}
+            {s.panel === "strategy" && (
+              <Strategy
+                s={s}
+                back={() => s.open("map")}
+                follow={() => {
+                  hasPlanned.current = true;
+                  showManual(false);
+                  world.current?.center();
+                }}
+              />
+            )}
+            {s.panel === "report" && <Report s={s} back={close} />}
             {s.panel === "sensor" && (
               <>
                 <small>Telemetry　/　{clock(s.time)}</small>
                 <h2>Check the tremor</h2>
+                <div className="sensorPlot">
+                  <Trace
+                    samples={[...s.frames, { t: 300 - s.time, heat: s.heat }]}
+                    end={300 - s.time}
+                    contact={[]}
+                    observed
+                  />
+                  <div className="legInfo">
+                    Local sensor range · {Math.max(0, s.expected - 4)}–
+                    {Math.min(100, s.expected + 4)}%
+                  </div>
+                </div>
                 <p>
                   Reference vibration <b>{s.expected}%</b> · Instrument reports{" "}
                   <b>{s.reported}%</b>
@@ -1279,6 +1349,7 @@ function Expedition({
                   <button className="wglaunch" onClick={reset}>
                     Restart
                   </button>
+                  <button onClick={() => s.open("report")}>Run report</button>
                   <button onClick={() => s.open("replay")}>Replay</button>
                   <button onClick={log}>Ledger</button>
                   <button onClick={leave}>Menu</button>

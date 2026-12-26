@@ -21,6 +21,22 @@ See the [three-minute script](JUDGE-DEMO.md) and the [test results and limitatio
 6. At the weighbridge, reject the row whose stored and recomputed hash prefixes disagree. In the demo **Verify chain** locates the first break for five seconds. **L** opens the ledger. Only delivered spice counts.
 7. Follow the next recommendation with **G**. In the tested demo it was Silt Valley. Mine and return again to reach 200. The debrief scores warnings and offers a restart.
 
+## Plan all deliveries
+
+Once aboard, press **B** or choose **Mission plan** from the route desk. Planning freezes the storm clock. Pick a first stop or leave the choice open. Set the water reserve you want to keep. Select a priority and click each trip to see its vibration trace.
+
+- **Beat the storm** minimises estimated elapsed time.
+- **Save water** minimises travel, extraction and pulse water combined.
+- **Avoid worms** minimises predicted worm encounters, then time spent exposed to hazards.
+
+**Start plan** sends the rig to the first stop. Press **E** to drill, use **F** or **T** when threatened, then press **R** to return with the planned load. After delivery, **G** starts the next assigned trip. A manual route selection replaces the plan. **B** lets you replan or clear the orders. The guard checks the next dig against time, return water and your reserve. Driving detours and firing can still spend that reserve.
+
+The planner checks up to four return trips. It tests fast and safe paths with standard or quiet drilling, loading to the field, hold or remaining objective limit in whole digs. Quiet mode takes 60% longer per dig and generates 7% of standard drilling vibration per second. The forecast uses a nominal 65% rupture threshold inside a 61–69% band. It simulates travel at cruising speed, steering and verification allowances, and a pulse response to each predicted breach. It assumes correct security decisions. Field depletion and the equipped vehicle affect the result. Red markers on the trace show expected worm signs. A trip can still encounter a worm near the threshold.
+
+Driving alerts combine recent vibration samples with terrain exposure. **Space** brakes and allows vibration to fall. A warning can expire after a successful intervention. The scorecard still counts any expired warning as a false alarm.
+
+Choose **Run report** from the debrief to compare planned and actual trips, reconcile mined spice with deliveries, cargo and losses, and review sensor and manifest decisions. **Export JSON** downloads the local run history, ledger, forecast results and sampled positions.
+
 ## How to read the numbers
 
 The route planner uses A* to compare travel distance with exposure to hazards. Water and travel time are estimates. The worm forecast uses rules based on drilling and vibration. It uses no trained AI. A warning counts as confirmed if a worm surfaces before its deadline. The scorecard describes that run only.

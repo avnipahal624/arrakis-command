@@ -19,6 +19,8 @@ export function heartbeatRate(remaining: number, windowSeconds = 9) {
 export function warningRate(s: Run3D) {
   if (s.panel !== "play") return 0;
   if (s.worm) return heartbeatRate(s.eta);
+  if (s.pending && s.rollingWarning && s.driveForecast)
+    return heartbeatRate(s.driveForecast.earliest, s.lead);
   if (s.pending && s.mining) return heartbeatRate(s.forecast, s.lead);
   return 0;
 }

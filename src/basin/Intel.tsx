@@ -395,6 +395,13 @@ export function Plans({
     <>
       <div className="mapTitle">
         <h2>Route desk</h2>
+        <button
+          className="openPlanner"
+          onClick={() => s.open("strategy")}
+          aria-keyshortcuts="b"
+        >
+          B · Mission plan
+        </button>
         <WaterLine s={s} />
         <div>
           <span>{Math.floor(s.water)} water</span>
@@ -455,8 +462,8 @@ export function Plans({
                       "You are at the depot"
                     ) : (
                       <>
-                        {Math.round(p.metres)} m · {p.seconds} s · {p.cost}{" "}
-                        water {v ? "round trip" : "home"}
+                        {Math.round(p.trip)} m · {p.seconds} s · {p.cost} water{" "}
+                        {v ? "round trip" : "home"}
                       </>
                     )}
                   </span>

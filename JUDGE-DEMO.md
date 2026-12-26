@@ -6,6 +6,12 @@
 
 Load the standalone demo edition (filename ends in `-Demo.html`) or add `?demo=1` to the game URL. The normal edition also has **Demo mode**. Check for **Demo · Windward Gate**, **38 m** to the rig, **100 water**, **5:00** and **0 / 200 delivered**. The clock waits for boarding. Test the actual presentation laptop ahead of time. The packaged build was rehearsed over HTTP. Direct file launch still needs a check on that laptop.
 
+## Show the optimisation decision
+
+During the planning slot, press **B** after boarding. Compare **Save water** with **Beat the storm**, switch between the two trip rows and point at the vibration band. Raise the reserve until the proposed mission no longer fits. Lower it again. Select **Beat the storm** and **Start plan** for the standard first haul. This can replace the route desk portion below. Keep the route desk if the judges are focused on pathfinding. The plan estimates are conservative and can change during play.
+
+If you finish the whole mission, open **Run report**. Compare the estimated and actual water used, the timing error on confirmed warnings and the status of the rejected manifest. Export the JSON if the judges want to inspect the run.
+
 ## Live cues
 
 | Target time | What to do | What to say |

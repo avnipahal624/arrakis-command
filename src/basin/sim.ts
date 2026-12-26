@@ -1,3 +1,11 @@
+import {
+  cycle,
+  drilling,
+  rolling,
+  type Orders,
+  type Schedule,
+  type Priority,
+} from "./planning";
 import { affordableTrips, type Decision } from "./telemetry";
 import { defaults, stats, regions, type Profile } from "./progress";
 import { append, inspect, type Entry } from "../ledger";
@@ -159,6 +167,43 @@ export function blocked(x: number, z: number, pad = 0, barriers = rocks) {
   }
   return false;
 }
+// A stable min-heap preserves the previous tie order at intersections.
+// A cheaper route to an open node supersedes its old ticket.
+type Ticket = { point: Point; score: number; cost: number; order: number };
+function before(a: Ticket, b: Ticket) {
+  return a.score < b.score || (a.score === b.score && a.order < b.order);
+}
+class Frontier {
+  list: Ticket[] = [];
+  push(ticket: Ticket) {
+    const q = this.list;
+    let i = q.length;
+    while (i > 0) {
+      const j = (i - 1) >> 1;
+      if (!before(ticket, q[j])) break;
+      q[i] = q[j];
+      i = j;
+    }
+    q[i] = ticket;
+  }
+  pop() {
+    const q = this.list,
+      first = q[0],
+      last = q.pop()!;
+    if (q.length) {
+      let i = 0;
+      while (i * 2 + 1 < q.length) {
+        let j = i * 2 + 1;
+        if (j + 1 < q.length && before(q[j + 1], q[j])) j++;
+        if (!before(q[j], last)) break;
+        q[i] = q[j];
+        i = j;
+      }
+      q[i] = last;
+    }
+    return first;
+  }
+}
 // A* on an eight metre lattice. Extra cost represents predicted exposure to the moving worm.
 export function route(
   start: Point,
@@ -166,6 +211,8 @@ export function route(
   threat?: Point,
   barriers = rocks,
   risk?: (p: Point) => number,
+  // Only static obstacle tests are reused within the same region.
+  occupancy = new Map<number, boolean>(),
 ) {
   const cell = (p: Point) => ({
     x: Math.round(p.x / 8) * 8,
@@ -174,22 +221,26 @@ export function route(
   const id = (p: Point) => p.z * 1024 + p.x;
   const first = cell(start),
     goal = cell(end);
-  const q = [first];
-  const cost = new Map([[id(first), 0]]),
-    parent = new Map<number, Point>();
-  // Reprice a node only when its best known cost changes.
-  const priority = new Map([[id(first), dist(first, goal)]]);
-  for (let k = 0; k < 12000 && q.length; k++) {
-    let i = 0;
-    let lowest = priority.get(id(q[0]))!;
-    for (let j = 1; j < q.length; j++) {
-      const value = priority.get(id(q[j]))!;
-      if (value < lowest) {
-        lowest = value;
-        i = j;
-      }
+  function occupied(x: number, z: number, pad: 4 | 5) {
+    const key = (z * 1024 + x) * 2 + (pad - 4);
+    let value = occupancy.get(key);
+    if (value === undefined) {
+      value = blocked(x, z, pad, barriers);
+      occupancy.set(key, value);
     }
-    const p = q.splice(i, 1)[0];
+    return value;
+  }
+  const q = new Frontier();
+  q.push({ point: first, score: dist(first, goal), order: 0, cost: 0 });
+  const cost = new Map([[id(first), 0]]),
+    parent = new Map<number, Point>(),
+    order = new Map([[id(first), 0]]);
+  const weights = new Map<number, number>();
+  for (let k = 0; k < 12000 && q.list.length;) {
+    const ticket = q.pop(),
+      p = ticket.point;
+    if (ticket.cost !== cost.get(id(p))) continue;
+    k++;
     if (id(p) === id(goal)) {
       const points: Point[] = [end];
       let a = parent.get(id(p));
@@ -203,21 +254,31 @@ export function route(
       for (let dz = -8; dz <= 8; dz += 8) {
         if (!dx && !dz) continue;
         const b = { x: p.x + dx, z: p.z + dz };
-        if (
-          blocked(b.x, b.z, 5, barriers) ||
-          blocked(p.x + dx / 2, p.z + dz / 2, 4, barriers)
-        )
+        if (occupied(b.x, b.z, 5) || occupied(p.x + dx / 2, p.z + dz / 2, 4))
           continue;
-        const g =
-          cost.get(id(p))! +
-          Math.hypot(dx, dz) *
-            (1 +
+        const key = id(b);
+        const previous = cost.get(key) ?? Infinity;
+        const distance = dx && dz ? Math.SQRT2 * 8 : 8;
+        if (ticket.cost + distance >= previous) continue;
+        let weight = 1;
+        if (risk || threat) {
+          weight =
+            weights.get(key) ??
+            1 +
               (risk ? risk(b) * 2.6 : 0) +
-              (threat ? Math.max(0, 1 - dist(b, threat) / 65) * 10 : 0));
-        if (g >= (cost.get(id(b)) ?? Infinity)) continue;
-        if (!cost.has(id(b))) q.push(b);
-        cost.set(id(b), g);
-        priority.set(id(b), g + dist(b, goal));
+              (threat ? Math.max(0, 1 - dist(b, threat) / 65) * 10 : 0);
+          weights.set(key, weight);
+        }
+        const g = ticket.cost + distance * weight;
+        if (g >= previous) continue;
+        if (!order.has(key)) order.set(key, order.size);
+        cost.set(key, g);
+        q.push({
+          point: b,
+          cost: g,
+          score: g + dist(b, goal),
+          order: order.get(key)!,
+        });
         parent.set(id(b), p);
       }
   }
@@ -234,6 +295,8 @@ export function length(p: Point, path: Point[]) {
 export type Panel =
   | "play"
   | "map"
+  | "strategy"
+  | "report"
   | "pause"
   | "audit"
   | "won"
@@ -262,6 +325,78 @@ export class Run3D {
   time = 300;
   age = 0;
   odometer = 0;
+  distanceDriven = 0;
+  pulses = 0;
+  breaches = 0;
+  timingErrors: number[] = [];
+  incidents: { t: number; event: string; detail: string; resolved: boolean }[] =
+    [];
+  orders: Orders | null = null;
+  receipts: {
+    field: string;
+    planned: number;
+    actual: number;
+    budget: number;
+    used: number;
+    seconds: number;
+    elapsed: number;
+  }[] = [];
+  get leg() {
+    return this.orders?.legs[0];
+  }
+  get quiet() {
+    return !!this.leg?.quiet && this.field === this.leg.field;
+  }
+  dispatch(plan: Schedule, reserve: number, priority: Priority) {
+    if (
+      !this.riding ||
+      !plan.legs.length ||
+      plan.water >= this.water ||
+      plan.water + reserve > this.water ||
+      plan.time > this.time
+    )
+      return false;
+    if (this.mining) this.use();
+    this.orders = {
+      legs: plan.legs.slice(),
+      reserve,
+      priority,
+      startWater: this.water,
+      startTime: this.time,
+    };
+    this.stageLeg();
+    this.open("play");
+    if (this.leg!.field < 0 || this.field !== this.leg!.field) this.pilot();
+    else this.speed = 0;
+    return true;
+  }
+  stageLeg() {
+    const l = this.leg!;
+    this.choose(l.field);
+    this.policy = l.safe ? "safe" : "fast";
+    const desc =
+      l.field < 0
+        ? "Return to depot"
+        : this.fields[l.field].name +
+          " · " +
+          l.cargo +
+          " spice · " +
+          (l.quiet ? "quiet" : "standard") +
+          " drill";
+    this.log("Plan", desc);
+    this.capture(desc);
+    this.call(desc);
+  }
+  cancelOrders() {
+    if (this.orders) {
+      this.orders = null;
+      this.auto = false;
+      this.path = [];
+      this.mining = false;
+      this.drill = 0;
+      this.call("Mission plan cleared.");
+    }
+  }
   stocks = [100, 150, 160];
   selected = 0;
   mining = false;
@@ -315,11 +450,14 @@ export class Run3D {
   hit = 0;
   miss = 0;
   pending = 0;
+  predictedAt = 0;
+  rollingWarning = false;
   lastConfidence?: number;
   wormConfidence?: number;
   lastFrame = 0;
   frames: (Point & {
     t: number;
+    heat: number;
     cargo: number;
     bank: number;
     water: number;
@@ -359,7 +497,7 @@ export class Run3D {
     return this.config.cap;
   }
   get digTime() {
-    return this.config.drillSeconds;
+    return cycle(this.config.drillSeconds, this.quiet);
   }
   get interval() {
     return 26 / this.config.water;
@@ -388,6 +526,7 @@ export class Run3D {
       x: this.x,
       z: this.z,
       t: 300 - this.time,
+      heat: this.heat,
       cargo: this.cargo,
       bank: this.bank,
       water: Math.ceil(this.water),
@@ -441,13 +580,23 @@ export class Run3D {
   predict(i = this.field, heat = this.heat, safe = this.safe) {
     const f = this.fields[i];
     if (!f) return null;
-    const rate = 10 * f.risk * this.heatFactor;
+    const rate = drilling(
+      f.risk * this.heatFactor,
+      this.leg?.field === i && !!this.leg.quiet,
+    );
+    const target = this.leg?.field === i ? this.leg.cargo : this.cap;
     const digs = Math.min(
       2,
-      Math.ceil(Math.min(this.cap - this.cargo, this.stocks[i]) / f.yield),
+      Math.ceil(
+        Math.min(Math.max(0, target - this.cargo), this.stocks[i]) / f.yield,
+      ),
     );
     const progress = this.mining && this.field === i ? this.drill : 0;
-    const span = Math.max(0, digs * this.digTime - progress);
+    const duration = cycle(
+      this.config.drillSeconds,
+      this.leg?.field === i && !!this.leg.quiet,
+    );
+    const span = Math.max(0, digs * duration - progress);
     const after = Math.min(
       100,
       Math.max(0, heat - 20 * Math.min(safe, span)) +
@@ -455,29 +604,74 @@ export class Run3D {
     );
     const seconds =
       safe + Math.max(0, 65 - Math.max(0, heat - safe * 20)) / rate;
+    const agreement = this.agreement(rate);
+    return {
+      seconds,
+      digs,
+      risk: Math.round(after),
+      agreement,
+      confidence: Math.round(agreement * 100),
+      steps: Math.max(1, Math.ceil((seconds + progress) / duration)),
+    };
+  }
+  private agreement(rate: number) {
     let matches = 0;
     for (let j = -10; j <= 10; j++) {
       const offset =
         (j / 10) * (4 + Math.max(0, 9 - this.boost * 1.5 - this.digs * 0.35));
       if (Math.abs(offset / rate) <= 1.1) matches++;
     }
+    return matches / 21;
+  }
+  // On the move, blend recent measured vibration growth with the current
+  // terrain rate. Never inspect the random per-worm trigger.
+  get driveForecast() {
+    if (
+      this.z < 68 ||
+      this.safe ||
+      this.worm ||
+      this.mining ||
+      !this.riding ||
+      Math.abs(this.speed) <= 1 ||
+      this.heat < 45
+    )
+      return null;
+    const rate = rolling(this.exposure(this), this.heatFactor);
+    let index = this.frames.length - 1;
+    while (index >= 0 && this.frames[index].t > 300 - this.time - 1.5) index--;
+    const sample = this.frames[index];
+    const elapsed = sample ? 300 - this.time - sample.t : 0;
+    const measured =
+      sample && elapsed > 0 && elapsed < 3
+        ? (this.heat - sample.heat) / elapsed
+        : rate;
+    const trend = rate * 0.65 + clamp(measured, rate * 0.5, rate * 1.5) * 0.35;
+    const earliest = Math.max(0, 61 - this.heat) / trend;
+    // Skip warnings when the gate will clear vibration before the lower bound.
+    const vz = Math.cos(this.yaw) * this.speed;
+    if (vz < 0 && this.z + vz * earliest < 68) return null;
     return {
-      seconds,
-      digs,
-      risk: Math.round(after),
-      agreement: matches / 21,
-      confidence: Math.round((matches / 21) * 100),
-      steps: Math.max(1, Math.ceil((seconds + progress) / this.digTime)),
+      seconds: Math.max(0, 65 - this.heat) / trend,
+      earliest,
+      latest: Math.max(0, 69 - this.heat) / trend,
+      agreement: this.agreement(trend),
     };
   }
   assess() {
-    if (this.worm || !this.mining || this.pending) return;
-    const p = this.predict();
-    if (p && p.seconds <= this.lead) {
-      this.pending = this.age + p.seconds + 1.1;
+    if (this.worm || this.pending) return;
+    const travel = this.driveForecast;
+    const p = this.mining ? this.predict() : travel;
+    if (p && (travel?.earliest ?? p.seconds) <= this.lead) {
+      this.rollingWarning = !!travel;
+      this.predictedAt = this.age + p.seconds;
+      this.pending = this.age + (travel?.latest ?? p.seconds) + 1.1;
       this.lastConfidence = p.agreement;
       this.capture("Warning");
-      this.call("Tremors rising, Commander.");
+      this.call(
+        travel
+          ? "Tremors rising. Brake to cool the sand."
+          : "Tremors rising, Commander.",
+      );
     }
   }
   sensor(trust: boolean) {
@@ -485,6 +679,18 @@ export class Run3D {
     const plausible = Math.abs(this.reported - this.expected) <= 4;
     const correct = trust === plausible;
     const before = this.time;
+    this.incidents.push({
+      t: 300 - this.time,
+      event: "Tremor sensor",
+      detail:
+        "Reference " +
+        this.expected +
+        "% · reported " +
+        this.reported +
+        "% · " +
+        (trust ? "accepted" : "rejected"),
+      resolved: correct,
+    });
     if (correct) this.caught++;
     else this.time = Math.max(0, this.time - 12);
     this.log(
@@ -528,6 +734,7 @@ export class Run3D {
       ) * this.heatFactor,
     );
   }
+  private occupancy = new Map<number, boolean>();
   pathFor(dest: Point, safe = false, from: Point = this) {
     return route(
       from,
@@ -535,6 +742,7 @@ export class Run3D {
       safe ? (this.worm ?? undefined) : undefined,
       this.barriers,
       safe ? (p) => this.exposure(p) : undefined,
+      this.occupancy,
     );
   }
   // A* uses 8 m nodes. Reuse only the geometry for each cell, then price
@@ -579,6 +787,7 @@ export class Run3D {
       safe,
       path,
       metres,
+      trip,
       load,
       digs,
       cost,
@@ -735,7 +944,7 @@ export class Run3D {
       this.call(this.callsign + " online. Watch the storm clock.");
       this.capture("Boarded " + this.callsign);
       this.cue("board");
-      if (!this.cargo) this.choose(this.best());
+      if (!this.cargo && !this.leg) this.choose(this.best());
       return;
     }
     if (this.near && this.cargo) {
@@ -748,6 +957,11 @@ export class Run3D {
       return;
     }
     if (this.field >= 0 && this.cargo < this.cap) {
+      if (
+        this.leg &&
+        (this.leg.field !== this.field || this.leg.cargo <= this.cargo)
+      )
+        this.cancelOrders();
       this.auto = false;
       this.mining = true;
       this.call("Drill engaged. Watch vibration.");
@@ -791,6 +1005,7 @@ export class Run3D {
       return;
     }
     this.water = Math.max(0, this.water - this.config.pulseCost);
+    this.pulses++;
     this.cool = 1.3;
     this.shock = 0.58;
     this.worm.hp--;
@@ -868,6 +1083,12 @@ export class Run3D {
     if (this.ledger.broken !== index) {
       const before = this.time;
       this.time = Math.max(0, this.time - 10);
+      this.incidents.push({
+        t: 300 - this.time,
+        event: "Manifest #" + index,
+        detail: "Intact record rejected · penalty applied",
+        resolved: false,
+      });
       this.alert = "Intact record. Lost 10 s. Inspect both hashes.";
       this.capture(
         "Incorrect rejection",
@@ -882,6 +1103,13 @@ export class Run3D {
       return;
     }
     this.caught++;
+    const row = this.ledger.rows.find((r) => r.e.id === index)!;
+    this.incidents.push({
+      t: 300 - this.time,
+      event: "Manifest #" + index,
+      detail: row.e.kind + " · " + row.reason + " · quarantined",
+      resolved: true,
+    });
     this.forgeries++;
     this.detected = true;
     this.capture("Forgery rejected · #" + index);
@@ -890,6 +1118,29 @@ export class Run3D {
     this.accept();
   }
   accept() {
+    if (this.orders && this.leg) {
+      const o = this.orders,
+        l = this.leg;
+      this.receipts.push({
+        field: l.field < 0 ? "Depot" : this.fields[l.field].name,
+        planned: l.cargo,
+        actual: this.cargo,
+        budget: l.water,
+        used: o.startWater - this.water,
+        seconds: l.seconds,
+        elapsed: o.startTime - this.time,
+      });
+      o.legs.shift();
+      o.startTime = this.time;
+      o.startWater = this.water;
+      if (
+        !o.legs.length ||
+        this.cargo !== l.cargo ||
+        o.legs.reduce((n, a) => n + a.water, o.reserve) > this.water ||
+        o.legs.reduce((n, a) => n + a.seconds, 0) > this.time
+      )
+        this.orders = null;
+    }
     this.bank += this.cargo;
     this.say(
       "Delivered " + this.cargo + " spice · " + this.bank + " / 200 delivered",
@@ -906,7 +1157,8 @@ export class Run3D {
       this.open("won");
       return;
     }
-    this.choose(this.best());
+    if (this.leg) this.stageLeg();
+    else this.choose(this.best());
     this.yaw = 0;
   }
   lose(s: string) {
@@ -1003,6 +1255,7 @@ export class Run3D {
       this.walk += d;
       if (this.riding) {
         this.water = Math.max(0, this.water - Math.abs(d) / this.interval);
+        this.distanceDriven += Math.abs(d);
         this.odometer += Math.abs(d);
         if (this.odometer >= this.interval) {
           this.odometer -= this.interval;
@@ -1023,6 +1276,21 @@ export class Run3D {
     }
     const f = this.field;
     if (this.mining && f >= 0) {
+      // Check once per cycle, while stationary. A detour can exhaust a
+      // previously viable budget. The driver may cancel the plan to override.
+      if (this.orders && this.drill < dt) {
+        const home = this.homeBudget;
+        if (
+          this.water < home.reserve + this.orders.reserve + 2 ||
+          this.time < home.secs + this.digTime
+        ) {
+          this.mining = false;
+          this.drill = 0;
+          this.choose(-1);
+          this.call("Reserve limit. Drill stopped. Press R to return.");
+          return;
+        }
+      }
       this.drill += dt;
       if (this.drill >= this.digTime) {
         this.drill -= this.digTime;
@@ -1038,7 +1306,11 @@ export class Run3D {
         this.actionStep();
         this.log("Extract", "+" + n + " spice · −2 water");
         this.cue("drill");
-        if (this.cargo === this.cap || !this.stocks[f]) {
+        if (
+          this.cargo === this.cap ||
+          !this.stocks[f] ||
+          (this.leg?.field === f && this.cargo >= this.leg.cargo)
+        ) {
           this.mining = false;
           this.choose(-1);
           if (!this.worm)
@@ -1058,9 +1330,9 @@ export class Run3D {
           (this.safe
             ? -20
             : this.mining
-              ? 10 * this.fields[f].risk * this.heatFactor
+              ? drilling(this.fields[f].risk * this.heatFactor, this.quiet)
               : this.riding && Math.abs(this.speed) > 1
-                ? (0.78 + this.exposure(this) * 0.82) * this.heatFactor
+                ? rolling(this.exposure(this), this.heatFactor)
                 : -3),
       0,
       100,
@@ -1081,8 +1353,10 @@ export class Run3D {
         heading: 0,
       };
       this.cue("alarm");
+      this.breaches++;
       this.wormConfidence = this.pending ? this.lastConfidence : undefined;
       if (this.pending) {
+        this.timingErrors.push(Math.abs(this.age - this.predictedAt));
         this.hit++;
         this.pending = 0;
       }
@@ -1132,6 +1406,7 @@ export class Run3D {
           unit: "spice",
         },
       );
+      this.orders = null;
       this.fleet--;
       this.flash = 1;
       this.worm = null;

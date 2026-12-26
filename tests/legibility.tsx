@@ -9,11 +9,13 @@ import { Run3D } from "../src/basin/sim";
 import { Plans, Ledger } from "../src/basin/Intel";
 
 const host = document.querySelector<HTMLElement>("#root")!;
-const cases = ["map", "audit", "log"] as const;
+import { Strategy, Report } from "../src/basin/Strategy";
+import { playPlan } from "./planRun";
+const cases = ["strategy", "report", "map", "audit", "log"] as const;
 function populate(panel: (typeof cases)[number]) {
-  const s = new Run3D(undefined, () => 0.2);
-  Object.assign(s, s.car);
-  if (panel !== "map") {
+  const s = panel === "report" ? playPlan() : new Run3D(undefined, () => 0.2);
+  if (panel !== "report") Object.assign(s, s.car);
+  if (panel === "audit" || panel === "log") {
     // A full history must scroll only inside the entries pane.
     for (let n = 0; n < 32; n++) s.log("Scan", "Terrain sweep");
     for (let i = 1; i <= 5; i++) {
@@ -32,7 +34,11 @@ function populate(panel: (typeof cases)[number]) {
       <main className="wgwind wglive">
         <div className={"veil wg" + panel}>
           <section>
-            {panel === "map" ? (
+            {panel === "strategy" ? (
+              <Strategy s={s} back={noop} follow={noop} />
+            ) : panel === "report" ? (
+              <Report s={s} back={noop} />
+            ) : panel === "map" ? (
               <Plans s={s} follow={noop} close={noop} manual={noop} />
             ) : (
               <Ledger s={s} back={noop} />

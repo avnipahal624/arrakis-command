@@ -51,6 +51,7 @@ export function Manual() {
               ["Space", "Brake"],
               ["G", "Follow or stop"],
               ["M", "Route desk"],
+              ["B", "Plan mission"],
               ["X", "Scan terrain"],
               ["R", "Return to base"],
               ["F", "Hold to fire"],
